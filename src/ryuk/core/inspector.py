@@ -76,6 +76,12 @@ def detect_site(url: str) -> str | None:
     return None
 
 
+def warm_up() -> None:
+    """Compile every extractor's URL regex (≈0.25 s) so the first
+    :func:`detect_site` call is instant. Safe to run on a background thread."""
+    detect_site("https://example.invalid/warm-up")
+
+
 def _has_codec(fmt: Mapping[str, Any], key: str) -> bool:
     """``None`` codec means unknown, which we treat as present."""
     return fmt.get(key) != "none"

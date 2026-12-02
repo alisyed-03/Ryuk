@@ -70,12 +70,12 @@ class HistoryRow(Card):
 
         files = entry.existing_files
         self.open_button = icon_button("play", "Open file")
-        self.open_button.setEnabled(bool(files))
+        self.open_button.setVisible(bool(files))
         self.open_button.clicked.connect(
             lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(files[0])))
         )
         self.folder_button = icon_button("folder", "Show in folder")
-        self.folder_button.setEnabled(bool(files))
+        self.folder_button.setVisible(bool(files))
         self.folder_button.clicked.connect(
             lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(files[0].parent)))
         )
@@ -162,6 +162,8 @@ class HistoryPage(QWidget):
 
     @Slot()
     def refresh(self) -> None:
+        if self.services.history.closed:  # late signal while the app shuts down
+            return
         for row in self.rows:
             self.list_layout.removeWidget(row)
             row.deleteLater()

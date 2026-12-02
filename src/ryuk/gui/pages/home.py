@@ -168,7 +168,7 @@ class HomePage(QWidget):
         self.url_edit.returnPressed.connect(self.fetch_info)
         self.url_edit.textChanged.connect(self._on_url_changed)
         self.paste_button = icon_button(
-            "paste", "Paste from clipboard (Ctrl+V)", variant="", text=" Paste"
+            "paste", "Paste link and fetch (Ctrl+Shift+V)", variant="", text=" Paste"
         )
         self.paste_button.setMinimumHeight(44)
         self.paste_button.clicked.connect(self.paste_from_clipboard)

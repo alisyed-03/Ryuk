@@ -60,6 +60,7 @@ class Section(Card):
 class SettingsPage(QWidget):
     theme_changed = Signal(str)
     settings_changed = Signal()
+    shortcuts_requested = Signal()
 
     def __init__(self, services: AppServices, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -219,6 +220,9 @@ class SettingsPage(QWidget):
             btn = QPushButton(text)
             btn.clicked.connect(lambda _c=False, t=target: QDesktopServices.openUrl(t))
             links.addWidget(btn)
+        shortcuts = QPushButton("Keyboard shortcuts")
+        shortcuts.clicked.connect(self.shortcuts_requested)
+        links.addWidget(shortcuts)
         links.addStretch(1)
         about.body.addLayout(links)
         self.column.addWidget(about)

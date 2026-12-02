@@ -15,5 +15,10 @@ or download the following components, each under its own licence.
 | requests, urllib3, websockets, brotli, mutagen, pycryptodomex | Apache-2.0 / MIT / BSD / GPL-2.0+ (mutagen) / BSD & public domain | PyPI | Optional yt-dlp dependencies from the `yt-dlp[default]` extra. mutagen (GPL-2.0-or-later) is used by yt-dlp for embedding thumbnails in audio files. |
 | Python | PSF License | https://www.python.org/ | Embedded interpreter (PyInstaller). |
 
+Because release bundles include mutagen (GPL-2.0-or-later), the bundle as a
+whole is distributed under terms compatible with the GPL. Ryuk's own MIT-licensed
+source is available in this repository, and every bundled component's source is
+available from the links above.
+
 Ryuk does not include or enable DRM circumvention. Only download media you have
 the right to download.

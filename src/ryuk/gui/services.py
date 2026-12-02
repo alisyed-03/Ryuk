@@ -90,7 +90,7 @@ class QueueBridge(QObject):
 
     # -- history (GUI thread) -----------------------------------------------
     def _record_history(self, job: DownloadJob) -> None:
-        if job.status is DownloadStatus.CANCELLED:
+        if job.status is DownloadStatus.CANCELLED or self._history.closed:
             return
         req = job.request
         fmt = req.audio_codec.value if req.kind is MediaKind.AUDIO else req.container.value

@@ -182,7 +182,8 @@ def test_cancel_and_retry_from_card(
     card.retry_button.click()
     qtbot.waitUntil(lambda: q.get(job.id).status is DownloadStatus.COMPLETED, timeout=60_000)
     assert q.get(job.id).attempts == 2
-    assert window.services.history.count() == 1
+    # History is written on the GUI thread once the finished signal arrives.
+    qtbot.waitUntil(lambda: window.services.history.count() == 1, timeout=TIMEOUT_MS)
 
 
 def test_failed_fetch_message(window: MainWindow, qtbot, media_server: MediaServer) -> None:
@@ -298,3 +299,67 @@ def test_components_failure_message(window: MainWindow, qtbot, monkeypatch) -> N
     qtbot.waitUntil(lambda: not comp.is_busy(), timeout=5000)
     assert "Installation failed" in comp.deno.status.text()
     assert "internet" in comp.deno.status.text()
+
+
+def test_keyboard_shortcuts(window: MainWindow, qtbot, media_server: MediaServer) -> None:
+    from PySide6.QtCore import Qt
+
+    from ryuk.gui.main_window import SETTINGS
+
+    qtbot.keyClick(window, Qt.Key.Key_F, Qt.KeyboardModifier.ControlModifier)
+    assert window.stack.currentIndex() == HISTORY
+    qtbot.keyClick(window, Qt.Key.Key_Comma, Qt.KeyboardModifier.ControlModifier)
+    assert window.stack.currentIndex() == SETTINGS
+
+    QGuiApplication.clipboard().setText(f"look: {media_server.url('clip.mp4')} !")
+    qtbot.keyClick(
+        window,
+        Qt.Key.Key_V,
+        Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier,
+    )
+    assert window.stack.currentIndex() == HOME
+    assert window.home.url_edit.text() == media_server.url("clip.mp4")
+    qtbot.waitUntil(lambda: not window.home.is_inspecting(), timeout=TIMEOUT_MS)
+
+
+def test_shortcuts_dialog_lists_entries(window: MainWindow, qtbot, monkeypatch) -> None:
+    from ryuk.gui.main_window import SHORTCUTS, ShortcutsDialog
+
+    shown: list[int] = []
+    monkeypatch.setattr(ShortcutsDialog, "exec", lambda self: shown.append(1) or 0)
+    window.settings_page.shortcuts_requested.emit()
+    assert shown == [1]
+    dialog = ShortcutsDialog(window)
+    qtbot.addWidget(dialog)
+    texts = {lbl.text() for lbl in dialog.findChildren(type(window.home.site_label))}
+    assert all(keys in texts for keys, _ in SHORTCUTS)
+
+
+def test_drop_link_fetches(window: MainWindow, qtbot, media_server: MediaServer) -> None:
+    from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl
+    from PySide6.QtGui import QDropEvent
+
+    mime = QMimeData()
+    mime.setUrls([QUrl(media_server.url("clip.mp4"))])
+    event = QDropEvent(
+        QPointF(10, 10),
+        Qt.DropAction.CopyAction,
+        mime,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    window.dropEvent(event)
+    assert window.home.url_edit.text() == media_server.url("clip.mp4")
+    qtbot.waitUntil(lambda: not window.home.is_inspecting(), timeout=TIMEOUT_MS)
+    assert window.home.media_card.isVisible()
+
+    text_only = QMimeData()
+    text_only.setText("not a link")
+    rejected = QDropEvent(
+        QPointF(10, 10),
+        Qt.DropAction.CopyAction,
+        text_only,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    assert window._dropped_url(rejected) is None

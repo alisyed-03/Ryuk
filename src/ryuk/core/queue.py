@@ -27,6 +27,7 @@ from dataclasses import dataclass, field, replace
 from typing import Protocol
 
 from ryuk.core.engine import DownloadEngine
+from ryuk.core.formatting import human_bytes
 from ryuk.core.models import DownloadProgress, DownloadRequest, DownloadResult, DownloadStatus
 
 log = logging.getLogger(__name__)
@@ -74,6 +75,10 @@ def result_message(result: DownloadResult) -> str:
     """One-line, user-facing summary of a finished job."""
     if result.status is DownloadStatus.COMPLETED:
         parts = ["Completed."]
+        sizes = [f.stat().st_size for f in result.files if f.is_file()]
+        if sizes:
+            count = f"{len(sizes)} files, " if len(sizes) > 1 else ""
+            parts = [f"Saved ({count}{human_bytes(sum(sizes))})."]
         if result.error:
             parts.append(result.error)
         parts.extend(str(n) for n in result.extra.get("notes", []))

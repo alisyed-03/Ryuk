@@ -38,8 +38,14 @@ Each phase must be working and tested before the next begins.
 - [x] Frozen-app self-test (`--self-test [--self-test-url URL]`)
 - [x] GitHub Actions: lint + tests on Windows/Linux/macOS, tagged release builds
 
-## Phase 5 — Polish & release
-- [ ] UI polish pass, keyboard shortcuts, accessibility
-- [ ] Performance: lazy extractor loading, thumbnail cache
-- [ ] User guide, screenshots, contributing guide, changelog
-- [ ] v1.0.0 release
+## Phase 5 — Polish & release ✅
+- [x] UI polish pass, keyboard shortcuts (F1 list), drag-and-drop links, accessible names
+- [x] Performance: debounced site detection with background regex warm-up, thumbnail disk cache
+- [x] User guide, screenshots, contributing guide, changelog
+- [ ] v1.0.0 release: push tag `v1.0.0` to run the release workflow and review the draft release
+
+## Ideas after 1.0
+- Code-signed Windows builds (removes the SmartScreen warning)
+- macOS `.app`/DMG and Linux AppImage release jobs
+- Scheduled downloads and a "watch this channel" mode
+- Translations

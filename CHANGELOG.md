@@ -1,0 +1,35 @@
+# Changelog
+
+All notable changes to Ryuk are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
+[Semantic Versioning](https://semver.org/).
+
+## [1.0.0] — unreleased
+
+First public release.
+
+### Downloading
+- Paste or drag in a link from any of the 1,700+ sites yt-dlp supports. Ryuk detects the site offline and shows a preview (title, channel, length, thumbnail, resolutions).
+- Video as MP4, MKV or WebM, from 360p to 4K or the best available. Audio as MP3, M4A, Opus, WAV, FLAC or the original stream.
+- Local GIF maker for videos of 10 seconds or less (FFmpeg palette-optimised).
+- Playlists and channels with per-item selection; files are numbered in their own folder.
+- Subtitles, embedded or as separate files; embedded metadata and optional cover art.
+
+### Queue and history
+- Concurrent downloads (1–10) with live speed, size and ETA.
+- Cancel, retry and resume from partial files.
+- Searchable SQLite history with open, show in folder, copy link and download again.
+
+### App
+- Dark and light themes, a responsive layout and subtle animations.
+- Clipboard link detection (offer only, never auto-download), drag and drop, and keyboard shortcuts (F1).
+- Plain-language error messages for unsupported sites, DRM, geo-blocks, sign-in walls, unavailable media and network problems.
+- Speed limit, proxy and use-sign-in-from-browser settings.
+
+### Staying up to date
+- In-app yt-dlp updater: verified PyPI wheels in a per-user overlay, falling back automatically to the bundled copy.
+- FFmpeg and Deno detection, plus one-click, SHA-256-verified installs on Windows and Linux.
+
+### Distribution
+- Windows installer (per-user, no admin rights) and portable zip built by GitHub Actions, with FFmpeg (LGPL) and Deno bundled.
+- `--self-test` and `--self-test-url` for checking a build.

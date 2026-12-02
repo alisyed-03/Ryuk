@@ -216,4 +216,17 @@ def test_result_message() -> None:
         == "Completed. GIF created."
     )
     assert result_message(DownloadResult(DownloadStatus.FAILED, error="Nope")) == "Nope"
+
+
+def test_result_message_reports_saved_size(tmp_path: Path) -> None:
+    video = tmp_path / "a.mp4"
+    video.write_bytes(b"x" * 2048)
+    gif = tmp_path / "a.gif"
+    gif.write_bytes(b"x" * 1024)
+    one = DownloadResult(DownloadStatus.COMPLETED, files=(video,))
+    assert result_message(one) == "Saved (2.0 KB)."
+    both = DownloadResult(
+        DownloadStatus.COMPLETED, files=(video, gif), extra={"notes": ["GIF created."]}
+    )
+    assert result_message(both) == "Saved (2 files, 3.0 KB). GIF created."
     assert result_message(DownloadResult(DownloadStatus.CANCELLED)) == "Cancelled."

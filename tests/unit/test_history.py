@@ -91,3 +91,10 @@ def test_concurrent_writes(store: HistoryStore) -> None:
     for t in threads:
         t.join()
     assert store.count() == 20
+
+
+def test_closed_flag(tmp_path) -> None:
+    store = HistoryStore(tmp_path / "h.db")
+    assert not store.closed
+    store.close()
+    assert store.closed

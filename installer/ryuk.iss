@@ -1,5 +1,5 @@
 ; Inno Setup script for Ryuk (Windows installer).
-; Build:  iscc /DAppVersion=0.1.0 installer\ryuk.iss   (after python scripts\build.py)
+; Build:  iscc /DAppVersion=1.0.0 installer\ryuk.iss   (after python scripts\build.py)
 ; Installs per-user (no administrator rights needed).
 
 #ifndef AppVersion

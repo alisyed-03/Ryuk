@@ -3,20 +3,33 @@
 from __future__ import annotations
 
 import logging
+import threading
 
 from PySide6.QtCore import QByteArray, QEasingCurve, QPropertyAnimation, QTimer, Slot
-from PySide6.QtGui import QCloseEvent, QGuiApplication, QKeySequence, QShortcut
+from PySide6.QtGui import (
+    QCloseEvent,
+    QDragEnterEvent,
+    QDropEvent,
+    QGuiApplication,
+    QKeySequence,
+    QShortcut,
+)
 from PySide6.QtWidgets import (
     QApplication,
+    QDialog,
+    QDialogButtonBox,
     QGraphicsOpacityEffect,
+    QGridLayout,
     QHBoxLayout,
     QMainWindow,
     QMessageBox,
     QStackedWidget,
+    QVBoxLayout,
     QWidget,
 )
 
 from ryuk import __app_name__
+from ryuk.core.inspector import warm_up
 from ryuk.core.validation import find_url_in_text
 from ryuk.gui.pages.components import ComponentsSection
 from ryuk.gui.pages.downloads import DownloadsPage
@@ -26,11 +39,45 @@ from ryuk.gui.pages.settings import SettingsPage
 from ryuk.gui.services import AppServices
 from ryuk.gui.theme import apply_theme
 from ryuk.gui.thumbnails import ThumbnailLoader
+from ryuk.gui.widgets.common import label
 from ryuk.gui.widgets.sidebar import Sidebar
 
 log = logging.getLogger(__name__)
 
 HOME, DOWNLOADS, HISTORY, SETTINGS = range(4)
+
+SHORTCUTS: tuple[tuple[str, str], ...] = (
+    ("Ctrl+L", "Focus the link field"),
+    ("Ctrl+Shift+V", "Paste a link from the clipboard and fetch it"),
+    ("Enter", "Fetch the link in the link field"),
+    ("Ctrl+Enter", "Start the download"),
+    ("Ctrl+O", "Open the download folder"),
+    ("Ctrl+F", "Search history"),
+    ("Ctrl+1 … Ctrl+4", "Home, Downloads, History, Settings"),
+    ("Ctrl+,", "Settings"),
+    ("F1", "Show this list"),
+)
+
+
+class ShortcutsDialog(QDialog):
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Keyboard shortcuts")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 20, 24, 16)
+        layout.setSpacing(14)
+        layout.addWidget(label("Keyboard shortcuts", "sectionTitle"))
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(24)
+        grid.setVerticalSpacing(8)
+        for row, (keys, text) in enumerate(SHORTCUTS):
+            grid.addWidget(label(keys, "chip"), row, 0)
+            grid.addWidget(label(text, "muted"), row, 1)
+        layout.addLayout(grid)
+        layout.addWidget(label("Tip: you can also drag a link onto the window.", "faint"))
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
 
 
 class MainWindow(QMainWindow):
@@ -69,18 +116,29 @@ class MainWindow(QMainWindow):
         self.home.show_downloads.connect(lambda: self.show_page(DOWNLOADS))
         self.history.redownload.connect(self._redownload)
         self.settings_page.theme_changed.connect(self.set_theme)
+        self.settings_page.shortcuts_requested.connect(self.show_shortcuts)
         self.settings_page.settings_changed.connect(self.home.reload_settings)
         self.services.bridge.counts_changed.connect(self._on_counts)
         self.services.bridge.finished.connect(self._on_job_finished)
 
         clipboard = QGuiApplication.clipboard()
         clipboard.dataChanged.connect(self._check_clipboard)
-        QShortcut(QKeySequence("Ctrl+L"), self, self._focus_url)
+        for keys, slot in (
+            ("Ctrl+L", self._focus_url),
+            ("Ctrl+Shift+V", self._paste_and_fetch),
+            ("Ctrl+O", self.home.open_destination),
+            ("Ctrl+F", self._focus_history_search),
+            ("Ctrl+,", lambda: self.show_page(SETTINGS)),
+            ("F1", self.show_shortcuts),
+        ):
+            QShortcut(QKeySequence(keys), self, slot)
+        self.setAcceptDrops(True)
 
         s = self.services.settings.settings
         if s.window_geometry:
             self.restoreGeometry(QByteArray.fromBase64(s.window_geometry.encode()))
         self._warn_missing_dependencies()
+        threading.Thread(target=warm_up, name="ryuk-warm-up", daemon=True).start()
         QTimer.singleShot(0, self._check_clipboard)
         if s.check_updates_on_start:
             QTimer.singleShot(3000, lambda: self.components.check_for_updates(quiet=True))
@@ -111,6 +169,44 @@ class MainWindow(QMainWindow):
         self.show_page(HOME)
         self.home.url_edit.setFocus()
         self.home.url_edit.selectAll()
+
+    def _paste_and_fetch(self) -> None:
+        self.show_page(HOME)
+        self.home.paste_from_clipboard()
+
+    def _focus_history_search(self) -> None:
+        self.show_page(HISTORY)
+        self.history.search.setFocus()
+        self.history.search.selectAll()
+
+    def show_shortcuts(self) -> None:
+        ShortcutsDialog(self).exec()
+
+    # ----------------------------------------------------------- drag & drop
+    @staticmethod
+    def _dropped_url(event: QDragEnterEvent | QDropEvent) -> str | None:
+        mime = event.mimeData()
+        if mime.hasUrls():
+            for url in mime.urls():
+                if url.scheme() in ("http", "https"):
+                    return url.toString()
+        if mime.hasText():
+            return find_url_in_text(mime.text()[:4096])
+        return None
+
+    def dragEnterEvent(self, event: QDragEnterEvent) -> None:
+        if self._dropped_url(event):
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dropEvent(self, event: QDropEvent) -> None:
+        url = self._dropped_url(event)
+        if not url:
+            event.ignore()
+            return
+        event.acceptProposedAction()
+        self._redownload(url)
 
     def _redownload(self, url: str) -> None:
         self.show_page(HOME)
