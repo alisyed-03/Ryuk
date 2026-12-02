@@ -1,0 +1,157 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  # Packaging changes are built and smoke-tested on PRs too (nothing is published).
+  pull_request:
+    paths:
+      - ".github/workflows/release.yml"
+      - "scripts/build.py"
+      - "scripts/fetch_binaries.py"
+      - "scripts/smoke_test.py"
+      - "ryuk.spec"
+      - "installer/**"
+      - "packaging/**"
+      - "src/ryuk/core/tools.py"
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows-x64, os: windows-latest }
+          - { name: windows-arm64, os: windows-11-arm }
+          - { name: macos-arm64, os: macos-latest }
+          - { name: macos-x64, os: macos-15-intel }
+          # PySide6 needs glibc 2.34 (x64) / 2.39 (arm64): build on the oldest image that has it.
+          - { name: linux-x64, os: ubuntu-22.04 }
+          - { name: linux-arm64, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    env:
+      QT_QPA_PLATFORM: offscreen
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Check tag matches version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          v=$(PYTHONPATH=src python -c "import ryuk; print(ryuk.__version__)")
+          test "v$v" = "${GITHUB_REF_NAME}" || { echo "Tag ${GITHUB_REF_NAME} != v$v"; exit 1; }
+
+      - name: Install packaging tools (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libxkbcommon-x11-0 libfontconfig1 \
+            libdbus-1-3 libxcb-cursor0 dpkg-dev file
+          arch=$(uname -m)
+          curl -fsSL -o "$RUNNER_TEMP/appimagetool" \
+            "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${arch}.AppImage"
+          chmod +x "$RUNNER_TEMP/appimagetool"
+          echo "APPIMAGETOOL=$RUNNER_TEMP/appimagetool" >> "$GITHUB_ENV"
+          echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV"
+
+      - name: Install Inno Setup (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue) -and -not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+
+      - name: Install
+        run: python -m pip install ".[build]"
+
+      - name: Build app and installers (fetches verified FFmpeg + Deno)
+        run: python scripts/build.py --require-all
+
+      - name: Smoke-test the app folder
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            python scripts/smoke_test.py dist/Ryuk.app/Contents/MacOS/Ryuk --bundled-root dist/Ryuk.app
+          elif [ "$RUNNER_OS" = Windows ]; then
+            python scripts/smoke_test.py dist/Ryuk/Ryuk.exe --bundled-root dist/Ryuk
+          else
+            python scripts/smoke_test.py dist/Ryuk/Ryuk --bundled-root dist/Ryuk
+          fi
+
+      - name: Smoke-test the installed package (Windows installer)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem dist\*-setup.exe).FullName
+          $dir = Join-Path $env:RUNNER_TEMP "RyukInstalled"
+          $p = Start-Process -FilePath $setup -Wait -PassThru -ArgumentList `
+            "/VERYSILENT", "/SUPPRESSMSGBOXES", "/CURRENTUSER", "/NORESTART", "/DIR=$dir"
+          if ($p.ExitCode -ne 0) { throw "installer exited with $($p.ExitCode)" }
+          python scripts/smoke_test.py "$dir\Ryuk.exe" --bundled-root "$dir"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Smoke-test the installed package (DMG)
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil attach dist/*.dmg -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg"
+          python scripts/smoke_test.py "$RUNNER_TEMP/dmg/Ryuk.app/Contents/MacOS/Ryuk" \
+            --bundled-root "$RUNNER_TEMP/dmg/Ryuk.app"
+          hdiutil detach "$RUNNER_TEMP/dmg"
+
+      - name: Smoke-test the installed package (deb, AppImage)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y ./dist/ryuk_*.deb
+          python scripts/smoke_test.py /opt/ryuk/Ryuk --bundled-root /opt/ryuk
+          python scripts/smoke_test.py dist/*.AppImage --ffmpeg dist/Ryuk/_internal/bin/ffmpeg
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ryuk-${{ matrix.name }}
+          path: |
+            dist/*.exe
+            dist/*.zip
+            dist/*.dmg
+            dist/*.deb
+            dist/*.AppImage
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          pattern: ryuk-*
+          merge-multiple: true
+      - name: Checksums
+        run: |
+          cd out
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Create draft GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" out/* \
+            --repo "$GITHUB_REPOSITORY" --title "Ryuk $GITHUB_REF_NAME" --generate-notes --draft
