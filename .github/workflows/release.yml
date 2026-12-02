@@ -1,0 +1,76 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: python -m pip install ".[build]"
+      - name: Check tag matches version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          v=$(python -c "import ryuk; print(ryuk.__version__)")
+          test "v$v" = "${GITHUB_REF_NAME}" || { echo "Tag ${GITHUB_REF_NAME} != v$v"; exit 1; }
+      - name: Build (fetches verified FFmpeg + Deno)
+        run: python scripts/build.py
+      - name: Create smoke-test media with the bundled FFmpeg
+        shell: bash
+        run: |
+          mkdir smoke
+          dist/Ryuk/_internal/bin/ffmpeg.exe -hide_banner -loglevel error \
+            -f lavfi -i testsrc=duration=3:size=320x240:rate=15 -f lavfi -i sine=duration=3 \
+            -c:v mpeg4 -c:a aac -shortest smoke/clip.mp4
+      - name: Self-test the frozen app
+        shell: bash
+        run: |
+          (cd smoke && python -m http.server 8766 --bind 127.0.0.1 &)
+          sleep 2
+          export RYUK_HOME="$RUNNER_TEMP/ryuk-home"
+          ./dist/Ryuk/Ryuk.exe --self-test --self-test-url http://127.0.0.1:8766/clip.mp4 | tee selftest.json
+      - name: Build installer
+        shell: bash
+        run: |
+          v=$(python -c "import ryuk; print(ryuk.__version__)")
+          iscc "/DAppVersion=$v" installer/ryuk.iss
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ryuk-windows
+          path: |
+            dist/Ryuk-*.zip
+            dist/Ryuk-Setup-*.exe
+            selftest.json
+          if-no-files-found: error
+
+  publish:
+    needs: windows
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ryuk-windows
+          path: out
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" out/dist/* \
+            --repo "$GITHUB_REPOSITORY" --title "Ryuk $GITHUB_REF_NAME" --generate-notes --draft

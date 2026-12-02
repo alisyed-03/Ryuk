@@ -140,6 +140,11 @@ class SettingsPage(QWidget):
         self.thumbnail_check.setChecked(s.embed_thumbnail)
         self.thumbnail_check.toggled.connect(lambda v: self._save(embed_thumbnail=v))
         downloads.add_row("Cover art", self.thumbnail_check)
+
+        self.updates_check = QCheckBox("Check for yt-dlp updates when Ryuk starts")
+        self.updates_check.setChecked(s.check_updates_on_start)
+        self.updates_check.toggled.connect(lambda v: self._save(check_updates_on_start=v))
+        downloads.add_row("Updates", self.updates_check)
         self.column.addWidget(downloads)
 
         # ------------------------------------------------------ advanced

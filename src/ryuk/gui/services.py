@@ -54,6 +54,9 @@ class QueueBridge(QObject):
         # Slots on this QObject run on the GUI thread (queued connection).
         self.finished.connect(self._record_history)
 
+    def set_dependencies(self, deps: DependencyReport) -> None:
+        self._deps = deps
+
     # -- runner: executes each job on the QThreadPool -----------------------
     def _run(
         self, request: DownloadRequest, cancel: threading.Event, progress: ProgressFn, done: DoneFn
@@ -139,6 +142,13 @@ class AppServices:
         pool.setMaxThreadCount(max(pool.maxThreadCount(), DownloadQueue.MAX_CONCURRENCY + 4))
         bridge = QueueBridge(pool, settings, history, deps)
         return cls(settings=settings, history=history, deps=deps, pool=pool, bridge=bridge)
+
+    def refresh_dependencies(self) -> DependencyReport:
+        """Re-scan for FFmpeg/Deno (e.g. after installing them)."""
+        detect_dependencies.cache_clear()
+        self.deps = detect_dependencies()
+        self.bridge.set_dependencies(self.deps)
+        return self.deps
 
     def shutdown(self, timeout_ms: int = 5000) -> None:
         self.queue.cancel_all()

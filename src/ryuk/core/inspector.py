@@ -50,6 +50,11 @@ def _ie_name_for_key(key: str) -> str:
         return key
 
 
+def supported_site_count() -> int:
+    """Number of site-specific extractors (excludes the generic fallback)."""
+    return len(_specific_extractors())
+
+
 def site_display_name(extractor_name: str) -> str:
     base = extractor_name.split(":")[0].strip()
     return _SITE_NAMES.get(base.lower(), base[:1].upper() + base[1:] if base else "Unknown")

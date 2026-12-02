@@ -111,3 +111,33 @@ __all__ = [
     "InspectSignals",
     "InspectWorker",
 ]
+
+
+class TaskSignals(QObject):
+    progress = Signal(int, object)  # done, total (int | None)
+    succeeded = Signal(object)
+    failed = Signal(str)
+
+
+class TaskWorker(QRunnable):
+    """Run ``fn(progress, cancel)`` on the pool; for updates and installs."""
+
+    def __init__(
+        self, fn: Callable[[Callable[[int, int | None], None], threading.Event], object]
+    ) -> None:
+        super().__init__()
+        self.fn = fn
+        self.signals = TaskSignals()
+        self.cancel_event = threading.Event()
+
+    def run(self) -> None:
+        try:
+            result = self.fn(self.signals.progress.emit, self.cancel_event)
+        except RyukError as exc:
+            log.warning("Task failed: %s", exc.detail)
+            self.signals.failed.emit(exc.user_message)
+        except Exception as exc:
+            log.exception("Task failed")
+            self.signals.failed.emit(translate_exception(exc).user_message)
+        else:
+            self.signals.succeeded.emit(result)

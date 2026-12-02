@@ -24,7 +24,7 @@ yt-dlp"*). Ryuk uses **only** that public surface:
 | Binaries | `ffmpeg_location` |
 
 We never patch or subclass extractors, so upgrading yt-dlp (including the
-in-app updater planned for Phase 4) keeps working as upstream evolves.
+in-app updater) keeps working as upstream evolves.
 
 ### Why the Python API instead of spawning the `yt-dlp` executable?
 
@@ -99,23 +99,71 @@ it into yt-dlp parameters:
   FLAC, or *Original* to keep the source stream without re-encoding.
 * Without FFmpeg, selectors degrade to pre-muxed single files and the UI warns.
 
-## 5. Dependencies and packaging (Phase 4)
+## 5. Dependencies, updates and packaging
 
-`core/dependencies.py` locates binaries in this order:
+### Finding binaries
 
-1. Bundled directory (`<app>/bin`, or `sys._MEIPASS/bin` inside PyInstaller).
-2. Ryuk's per-user tools directory (where the updater installs binaries).
+`core/dependencies.py` locates FFmpeg, ffprobe and Deno in this order:
+
+1. Bundled directory (`sys._MEIPASS/bin` inside PyInstaller, `<exe>/bin`, or `<repo>/bin` from source).
+2. Ryuk's per-user tools directory (`<data_dir>/bin`, where the in-app installer puts them).
 3. System `PATH`.
 
-Windows builds ship as a PyInstaller **one-dir** bundle wrapped in an Inno
-Setup installer, plus a portable zip. One-dir is used because it keeps
-PySide6 (LGPLv3) as replaceable shared libraries, satisfying its relinking
-requirement, and it starts faster than one-file.
+### Installing missing tools (`core/tools.py`)
 
-yt-dlp updates: the bundled yt-dlp is the fallback; an updated copy of the
-pure-Python `yt-dlp` wheel can be installed into the per-user data directory
-and prepended to `sys.path` at startup, so users get extractor fixes without
-reinstalling Ryuk.
+Settings → Components can install a missing (or reinstall a broken) tool
+without admin rights:
+
+| Tool | Source | Verification |
+|------|--------|--------------|
+| Deno | official `deno` platform wheel on PyPI | PyPI's published SHA-256 |
+| FFmpeg + ffprobe | BtbN LGPL builds (Windows/Linux, x64/arm64) | release `checksums.sha256` |
+
+Archives are downloaded to a temp file (`core/net.py`: TLS always verified,
+size-capped, cancellable), hashed, then extracted by `core/archives.py`,
+which rejects absolute paths and `..` and skips links. Only the
+named executables are kept. On macOS the user is pointed to `brew install ffmpeg`.
+
+### Updating yt-dlp without reinstalling (`core/updater.py`, `bootstrap.py`)
+
+Extractors break as sites change, so yt-dlp must be updatable on its own:
+
+1. `YtDlpUpdater.check()` asks PyPI's JSON API for the latest `yt-dlp`.
+2. `install()` downloads the pure-Python wheel and the `yt-dlp-ejs` version it
+   pins, verifies both digests, extracts only `yt_dlp/`, `yt_dlp_ejs/` and
+   their `.dist-info` into `<data_dir>/ytdlp-overlay/<version>/`, then
+   atomically writes `active.json`. Older overlays are pruned.
+3. On the next start, `ryuk.bootstrap.activate_overlay()` runs **before any
+   module imports yt-dlp** and prepends the overlay to `sys.path` if it is
+   complete and newer than the bundled copy. If importing it fails, Ryuk
+   removes it from `sys.path`, deletes the pointer and falls back to the
+   bundled yt-dlp, so a bad update can't stop the app from starting.
+
+### Packaging
+
+`ryuk.spec` builds a PyInstaller **one-dir** bundle. It includes yt-dlp's
+metadata (so the updater can compare versions), `yt_dlp_ejs` data, the app
+icon, licences and `bin/` (filled by `scripts/fetch_binaries.py`). It leaves
+out unused Qt modules (Quick/QML/PDF). One-dir keeps PySide6 (LGPLv3) as
+replaceable shared libraries and starts faster than one-file.
+
+* `scripts/build.py` fetches binaries, writes Windows version info, runs
+  PyInstaller and zips the portable build.
+* `installer/ryuk.iss` (Inno Setup) builds a per-user installer that needs
+  no admin rights.
+* `Ryuk --self-test` checks yt-dlp, the extractor count, the bundled tools and
+  that the main window builds. `--self-test-url URL` also downloads URL as
+  MKV + GIF and MP3.
+
+### CI (`.github/workflows/`)
+
+* `ci.yml`: ruff, ruff format, mypy, then the full pytest suite (unit,
+  integration against a local media server, offscreen GUI) on Windows, macOS
+  and Linux, with Python 3.10 and 3.13.
+* `release.yml`: on a `v*` tag, builds on Windows and self-tests the frozen
+  `Ryuk.exe`, including a real download through the bundled FFmpeg. It then
+  builds the installer and attaches the installer and portable zip to a
+  draft GitHub Release.
 
 ### Licences
 
@@ -153,7 +201,9 @@ Ryuk/
 ├── src/ryuk/
 │   ├── __init__.py           # version
 │   ├── __main__.py           # `python -m ryuk`
-│   ├── app.py                # QApplication bootstrap
+│   ├── app.py                # entry point, CLI flags, --self-test
+│   ├── bootstrap.py          # activates the yt-dlp update overlay (before import)
+│   ├── versioning.py         # version comparison
 │   ├── core/
 │   │   ├── models.py         # dataclasses shared across layers
 │   │   ├── formats.py        # UI intent -> yt-dlp params
@@ -169,7 +219,12 @@ Ryuk/
 │   │   ├── gif.py            # local GIF creation (FFmpeg)
 │   │   ├── filenames.py      # cross-platform safe names
 │   │   ├── formatting.py     # human-readable sizes/durations
-│   │   └── ytdl_logger.py    # yt-dlp logger -> logging bridge
+│   │   ├── ytdl_logger.py    # yt-dlp logger -> logging bridge
+│   │   ├── net.py            # verified HTTPS downloads
+│   │   ├── pypi.py           # PyPI JSON API wheel lookup
+│   │   ├── archives.py       # safe zip/tar extraction
+│   │   ├── updater.py        # yt-dlp overlay updater
+│   │   └── tools.py          # FFmpeg / Deno installer
 │   ├── config/
 │   │   ├── paths.py          # per-user config/data/log dirs
 │   │   └── settings.py       # Settings dataclass + JSON store
@@ -181,10 +236,15 @@ Ryuk/
 │   │   ├── icons.py          # inline SVG icon set
 │   │   ├── thumbnails.py     # async thumbnail loader + disk cache
 │   │   ├── playlist_dialog.py
-│   │   ├── pages/            # home, downloads, history, settings
+│   │   ├── pages/            # home, downloads, history, settings, components
 │   │   └── widgets/          # sidebar, download card, common widgets
+│   ├── assets/               # app icon (png/ico)
 │   └── utils/
 │       └── logging_setup.py
+├── scripts/                  # build.py, fetch_binaries.py, make_icon.py
+├── ryuk.spec                 # PyInstaller spec
+├── installer/ryuk.iss        # Inno Setup script
+├── .github/workflows/        # ci.yml, release.yml
 └── tests/
     ├── unit/                 # pure core/config tests
     ├── integration/          # real yt-dlp + ffmpeg against a local server

@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 
 from ryuk import __app_name__
 from ryuk.core.validation import find_url_in_text
+from ryuk.gui.pages.components import ComponentsSection
 from ryuk.gui.pages.downloads import DownloadsPage
 from ryuk.gui.pages.history import HistoryPage
 from ryuk.gui.pages.home import HomePage
@@ -59,6 +60,10 @@ class MainWindow(QMainWindow):
         self.settings_page = SettingsPage(self.services)
         for page in (self.home, self.downloads, self.history, self.settings_page):
             self.stack.addWidget(page)
+        self.components = ComponentsSection(self.services)
+        self.settings_page.add_section(self.components)
+        self.components.update_available.connect(self._on_update_available)
+        self.components.dependencies_changed.connect(self._on_dependencies_changed)
 
         self.sidebar.page_selected.connect(self.show_page)
         self.home.show_downloads.connect(lambda: self.show_page(DOWNLOADS))
@@ -77,6 +82,8 @@ class MainWindow(QMainWindow):
             self.restoreGeometry(QByteArray.fromBase64(s.window_geometry.encode()))
         self._warn_missing_dependencies()
         QTimer.singleShot(0, self._check_clipboard)
+        if s.check_updates_on_start:
+            QTimer.singleShot(3000, lambda: self.components.check_for_updates(quiet=True))
 
     # ------------------------------------------------------------ navigation
     @Slot(int)
@@ -152,6 +159,16 @@ class MainWindow(QMainWindow):
         self.sidebar.refresh_icons()
         for page in (self.home, self.downloads, self.history):
             page.refresh_theme()
+
+    @Slot(str)
+    def _on_update_available(self, version: str) -> None:
+        self.sidebar.buttons[SETTINGS].set_badge(1)
+        self.sidebar.buttons[SETTINGS].setToolTip(f"Settings — yt-dlp {version} is available")
+
+    @Slot()
+    def _on_dependencies_changed(self) -> None:
+        self.home.error_banner.hide()
+        self.home.reload_settings()
 
     def _warn_missing_dependencies(self) -> None:
         if not self.services.deps.ffmpeg.available:

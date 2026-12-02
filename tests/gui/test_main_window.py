@@ -23,7 +23,11 @@ TIMEOUT_MS = 30_000
 @pytest.fixture
 def window(qtbot, qapp, tmp_path: Path) -> MainWindow:
     store = SettingsStore(tmp_path / "settings.json")
-    store.update(download_dir=str(tmp_path / "downloads"), clipboard_monitoring=False)
+    store.update(
+        download_dir=str(tmp_path / "downloads"),
+        clipboard_monitoring=False,
+        check_updates_on_start=False,
+    )
     services = AppServices.create(
         settings=store,
         history=HistoryStore(tmp_path / "history.db"),
@@ -230,3 +234,67 @@ def test_responsive_layout(window: MainWindow, qtbot) -> None:
     qtbot.wait(20)
     window.home.resize(600, 700)
     assert window.home._wide is False
+
+
+class FakeUpdater:
+    def __init__(self) -> None:
+        self.installed = None
+
+    def check(self):
+        from ryuk.core.pypi import WheelFile
+        from ryuk.core.updater import UpdateCheck
+
+        wheel = WheelFile("yt-dlp", "2099.1.1", "f.whl", "https://x/f.whl", "0" * 64, 10)
+        return UpdateCheck(current="2026.1.1", latest="2099.1.1", wheel=wheel)
+
+    def install(self, check, progress=None, cancel=None):
+        progress(5, 10)
+        self.installed = check.latest
+        return check.latest
+
+
+def test_components_update_flow(window: MainWindow, qtbot) -> None:
+    comp = window.components
+    comp.updater = FakeUpdater()
+    comp.check_for_updates()
+    qtbot.waitUntil(lambda: not comp.is_busy(), timeout=5000)
+    assert comp.ytdlp.button.text() == "Update to 2099.1.1"
+    assert window.sidebar.buttons[3].badge.isVisibleTo(window.sidebar.buttons[3])
+    comp.ytdlp.button.click()
+    qtbot.waitUntil(lambda: not comp.is_busy(), timeout=5000)
+    assert comp.updater.installed == "2099.1.1"
+    assert comp.restart_button.isVisibleTo(comp)
+    assert "Restart" in comp.ytdlp.status.text()
+
+
+def test_components_tool_install(window: MainWindow, qtbot, monkeypatch, tmp_path: Path) -> None:
+    from ryuk.core import tools
+
+    calls = []
+
+    def fake_install(name, progress, cancel):
+        calls.append(name)
+        progress(1, 2)
+        return [tmp_path / name]
+
+    monkeypatch.setattr(tools, "install_tool", fake_install)
+    comp = window.components
+    comp.deno.button.click()
+    qtbot.waitUntil(lambda: not comp.is_busy(), timeout=5000)
+    assert calls == ["deno"]
+    assert comp.deno.button.isEnabled()
+
+
+def test_components_failure_message(window: MainWindow, qtbot, monkeypatch) -> None:
+    from ryuk.core import tools
+    from ryuk.core.errors import NetworkError
+
+    def boom(name, progress, cancel):
+        raise NetworkError()
+
+    monkeypatch.setattr(tools, "install_tool", boom)
+    comp = window.components
+    comp.deno.button.click()
+    qtbot.waitUntil(lambda: not comp.is_busy(), timeout=5000)
+    assert "Installation failed" in comp.deno.status.text()
+    assert "internet" in comp.deno.status.text()

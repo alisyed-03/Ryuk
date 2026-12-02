@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
 from ryuk.core.errors import InvalidDestinationError, InvalidUrlError
 from ryuk.core.formatting import human_duration
 from ryuk.core.gif import MAX_GIF_DURATION, is_gif_eligible
-from ryuk.core.inspector import detect_site
+from ryuk.core.inspector import detect_site, supported_site_count
 from ryuk.core.models import (
     QUALITY_BEST,
     QUALITY_PRESETS,
@@ -128,7 +128,8 @@ class HomePage(QWidget):
         col.addWidget(label("Download media", "pageTitle"))
         col.addWidget(
             label(
-                "Paste a link from YouTube, Vimeo, SoundCloud, TikTok and 1,800+ other sites.",
+                "Paste a link from YouTube, Vimeo, SoundCloud, TikTok and "
+                f"{supported_site_count() // 100 * 100:,}+ other sites.",
                 "pageSubtitle",
                 wrap=True,
             )

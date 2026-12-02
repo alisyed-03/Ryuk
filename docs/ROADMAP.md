@@ -31,11 +31,12 @@ Each phase must be working and tested before the next begins.
 - [x] Clipboard URL detection
 - [x] Advanced settings (filename template, rate limit, proxy, cookies-from-browser)
 
-## Phase 4 — Dependencies, packaging, CI
-- [ ] Dependency manager: detect / download FFmpeg and Deno into the tools dir
-- [ ] In-app yt-dlp updater (per-user wheel overlay)
-- [ ] PyInstaller one-dir spec, Inno Setup installer, portable zip
-- [ ] GitHub Actions: lint + tests on Windows/Linux/macOS, tagged release builds
+## Phase 4 — Dependencies, packaging, CI ✅
+- [x] Dependency manager: detect / download FFmpeg and Deno into the tools dir (SHA-256 verified)
+- [x] In-app yt-dlp updater (per-user wheel overlay, activated before yt-dlp is imported)
+- [x] PyInstaller one-dir spec, Inno Setup installer, portable zip, app icon
+- [x] Frozen-app self-test (`--self-test [--self-test-url URL]`)
+- [x] GitHub Actions: lint + tests on Windows/Linux/macOS, tagged release builds
 
 ## Phase 5 — Polish & release
 - [ ] UI polish pass, keyboard shortcuts, accessibility

@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import argparse
+import json
 import logging
 import sys
 import traceback
+from importlib import resources
 from types import TracebackType
 
 from ryuk import __app_name__, __version__
@@ -34,21 +37,125 @@ def _install_excepthook() -> None:
     sys.excepthook = hook
 
 
+def _parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(prog="ryuk", description="Ryuk media downloader")
+    parser.add_argument("--version", action="version", version=f"{__app_name__} {__version__}")
+    parser.add_argument("--debug", action="store_true", help="verbose logging")
+    parser.add_argument(
+        "--self-test",
+        action="store_true",
+        help="start up, verify bundled components, print a JSON report and exit",
+    )
+    parser.add_argument(
+        "--self-test-url",
+        metavar="URL",
+        help="with --self-test: also download URL as MKV (+GIF) and MP3 into a temp folder",
+    )
+    # Qt may append its own arguments (e.g. -platform); ignore unknown ones.
+    args, _unknown = parser.parse_known_args(argv)
+    return args
+
+
+def app_icon_path() -> str:
+    return str(resources.files("ryuk") / "assets" / "ryuk.png")
+
+
+def _self_test_download(url: str) -> dict[str, object]:
+    import tempfile
+    from pathlib import Path
+
+    from ryuk.core.engine import DownloadEngine
+    from ryuk.core.models import (
+        AudioCodec,
+        DownloadRequest,
+        DownloadStatus,
+        MediaKind,
+        VideoContainer,
+    )
+
+    results: dict[str, object] = {}
+    with tempfile.TemporaryDirectory(prefix="ryuk-selftest-") as tmp:
+        requests = {
+            "video": DownloadRequest(
+                url=url, destination=Path(tmp), container=VideoContainer.MKV, make_gif=True
+            ),
+            "audio": DownloadRequest(
+                url=url, destination=Path(tmp), kind=MediaKind.AUDIO, audio_codec=AudioCodec.MP3
+            ),
+        }
+        for name, request in requests.items():
+            result = DownloadEngine().download(request)
+            results[name] = {
+                "ok": result.status is DownloadStatus.COMPLETED,
+                "files": sorted(p.suffix for p in result.files),
+                "error": result.error,
+            }
+    return results
+
+
+def self_test(app: object, url: str | None = None) -> int:
+    """Smoke-test a packaged build: imports, extractors, binaries and the UI."""
+    import yt_dlp
+    from yt_dlp.extractor import gen_extractor_classes
+
+    from ryuk.core.dependencies import detect_dependencies
+    from ryuk.gui.main_window import MainWindow
+    from ryuk.gui.services import AppServices
+
+    deps = detect_dependencies(probe_versions=True)
+    services = AppServices.create(deps=deps)
+    services.settings.update(check_updates_on_start=False, clipboard_monitoring=False)
+    window = MainWindow(services)
+    window.show()
+    app.processEvents()  # type: ignore[attr-defined]
+    report = {
+        "ryuk": __version__,
+        "yt_dlp": yt_dlp.version.__version__,
+        "extractors": sum(1 for _ in gen_extractor_classes()),
+        "ffmpeg": deps.ffmpeg.version,
+        "ffprobe": deps.ffprobe.version,
+        "deno": deps.deno.version,
+        "window": window.windowTitle(),
+    }
+    window.close()
+    ok = int(str(report["extractors"])) > 1000
+    if url:
+        downloads = _self_test_download(url)
+        report["downloads"] = downloads
+        ok = ok and all(d["ok"] for d in downloads.values())  # type: ignore[index]
+    print(json.dumps(report, indent=2))
+    return 0 if ok else 1
+
+
 def main(argv: list[str] | None = None) -> int:
-    log_path = setup_logging()
+    argv = list(sys.argv if argv is None else argv)
+    args = _parse_args(argv[1:])
+    log_path = setup_logging(debug=args.debug or None)
     log.info("Starting %s %s (log: %s)", __app_name__, __version__, log_path)
     _install_excepthook()
 
+    # Must happen before anything imports yt_dlp (ryuk.core does).
+    from ryuk.bootstrap import activate_overlay
+
+    overlay = activate_overlay()
+    if overlay.active_version:
+        log.info("yt-dlp %s (updated; bundled %s)", overlay.active_version, overlay.bundled_version)
+
+    from PySide6.QtGui import QIcon
     from PySide6.QtWidgets import QApplication
 
     from ryuk.gui.main_window import MainWindow
     from ryuk.gui.services import AppServices
     from ryuk.gui.theme import apply_theme
 
-    app = QApplication(argv if argv is not None else sys.argv)
+    app = QApplication(argv)
     app.setApplicationName(__app_name__)
     app.setApplicationVersion(__version__)
     app.setOrganizationName(__app_name__)
+    app.setWindowIcon(QIcon(app_icon_path()))
+
+    if args.self_test:
+        return self_test(app, args.self_test_url)
 
     services = AppServices.create()
     apply_theme(app, services.settings.settings.theme)
