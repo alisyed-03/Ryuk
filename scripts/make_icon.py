@@ -32,15 +32,13 @@ SIZES = (16, 24, 32, 48, 64, 128, 256)
 
 
 # Palette inspired by Ryuk (Death Note): midnight indigo, electric-blue spikes,
-# bone-white, yellow eyes with red pupils and a crimson belt.
+# bone-white and a crimson belt.
 INDIGO_DARK = "#0b0d1f"
 INDIGO = "#232a5c"
 SPIKE_LIGHT = "#5b9bff"
 SPIKE_DARK = "#1d3a9e"
 BONE = "#e4eaf4"
 OUTLINE = "#05060f"
-EYE = "#ffd21f"
-PUPIL = "#e1251b"
 CRIMSON = "#d1322a"
 
 
@@ -58,30 +56,12 @@ def _spikes(s: float) -> QPainterPath:
     return path
 
 
-def _eye(p: QPainter, cx: float, cy: float, s: float, mirror: bool) -> None:
-    """Narrow, upturned almond: yellow with a red pupil and a dark rim."""
-    sign = -1 if mirror else 1
-    eye = QPainterPath(QPointF(cx - sign * 26 * s, cy + 8 * s))
-    eye.quadTo(cx - sign * 2 * s, cy - 18 * s, cx + sign * 26 * s, cy - 8 * s)
-    eye.quadTo(cx + sign * 8 * s, cy + 16 * s, cx - sign * 26 * s, cy + 8 * s)
-    rim = QPen(QColor(OUTLINE))
-    rim.setWidthF(7 * s)
-    rim.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-    p.setPen(rim)
-    p.setBrush(QColor(EYE))
-    p.drawPath(eye)
-    p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(QColor(PUPIL))
-    p.drawEllipse(QPointF(cx + sign * 3 * s, cy - 1 * s), 6.5 * s, 6.5 * s)
-
-
 def render(size: int) -> QImage:
     img = QImage(size, size, QImage.Format.Format_ARGB32_Premultiplied)
     img.fill(Qt.GlobalColor.transparent)
     p = QPainter(img)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     s = size / 256.0
-    small = size <= 32
 
     # Rounded square, midnight-indigo radial glow.
     bg = QPainterPath()
@@ -100,12 +80,8 @@ def render(size: int) -> QImage:
     p.fillPath(_spikes(s), spikes)
     p.restore()
 
-    if not small:  # eyes are noise at favicon sizes
-        _eye(p, 72 * s, 112 * s, s, mirror=False)
-        _eye(p, 184 * s, 112 * s, s, mirror=True)
-
     # Bone-white download arrow with a dark outline for contrast on the spikes.
-    shaft_top = 70 if small else 92
+    shaft_top = 70
     for color, width in ((OUTLINE, 40), (BONE, 24)):
         pen = QPen(QColor(color))
         pen.setWidthF(max(1.5, width * s))
