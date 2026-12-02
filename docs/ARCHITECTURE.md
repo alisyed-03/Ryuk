@@ -73,9 +73,13 @@ Rules:
 ## 3. Threading model
 
 * The Qt main thread only renders and handles input.
-* Each inspection or download is a `QRunnable` on a `QThreadPool`. The pool's
-  `maxThreadCount` becomes the concurrency limit for the download queue in
-  Phase 3.
+* Each inspection or download is a `QRunnable` on a `QThreadPool`.
+* `core/queue.py` owns scheduling (FIFO, concurrency limit, retry, cancel)
+  but not execution: it receives a *runner* callable. The GUI's
+  `QueueBridge` (`gui/services.py`) supplies a runner that starts a
+  `DownloadWorker` on the pool, implements the queue's listener protocol and
+  re-emits every change as a Qt signal. Tests use a plain-thread runner, so
+  the scheduling logic is verified without Qt.
 * Workers communicate back exclusively through Qt signals (queued
   connections), which are thread-safe by construction.
 * Cancellation is cooperative: the UI sets a `threading.Event`; the progress
@@ -158,13 +162,27 @@ Ryuk/
 │   │   ├── errors.py         # yt-dlp exception -> friendly message
 │   │   ├── validation.py     # URL / destination validation
 │   │   ├── dependencies.py   # ffmpeg / deno discovery
+│   │   ├── queue.py          # scheduling, concurrency, retry (runner injected)
+│   │   ├── history.py        # SQLite download history
+│   │   ├── playlist.py       # playlist -> per-item jobs
+│   │   ├── options.py        # engine-wide advanced options
+│   │   ├── gif.py            # local GIF creation (FFmpeg)
+│   │   ├── filenames.py      # cross-platform safe names
+│   │   ├── formatting.py     # human-readable sizes/durations
 │   │   └── ytdl_logger.py    # yt-dlp logger -> logging bridge
 │   ├── config/
 │   │   ├── paths.py          # per-user config/data/log dirs
 │   │   └── settings.py       # Settings dataclass + JSON store
 │   ├── gui/
-│   │   ├── main_window.py
-│   │   └── workers.py        # QRunnable bridge
+│   │   ├── main_window.py    # sidebar + stacked pages
+│   │   ├── services.py       # AppServices, QueueBridge (queue <-> Qt signals)
+│   │   ├── workers.py        # QRunnable jobs
+│   │   ├── theme.py          # design tokens, dark/light QSS
+│   │   ├── icons.py          # inline SVG icon set
+│   │   ├── thumbnails.py     # async thumbnail loader + disk cache
+│   │   ├── playlist_dialog.py
+│   │   ├── pages/            # home, downloads, history, settings
+│   │   └── widgets/          # sidebar, download card, common widgets
 │   └── utils/
 │       └── logging_setup.py
 └── tests/

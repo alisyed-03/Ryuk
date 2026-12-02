@@ -19,6 +19,8 @@ from typing import Any
 
 from ryuk.config.paths import config_dir, default_download_dir
 from ryuk.core.models import AudioCodec, MediaKind, VideoContainer
+from ryuk.core.options import COOKIE_BROWSERS, EngineOptions
+from ryuk.core.validation import validate_proxy
 
 log = logging.getLogger(__name__)
 
@@ -37,6 +39,15 @@ class Settings:
     max_concurrent_downloads: int = 3
     clipboard_monitoring: bool = True
     window_geometry: str = ""
+    make_gif: bool = False
+    subtitle_language: str = ""  # "" = no subtitles
+    embed_subtitles: bool = True
+    rate_limit_kbps: int = 0
+    proxy: str = ""
+    cookies_from_browser: str = ""
+    embed_metadata: bool = True
+    embed_thumbnail: bool = False
+    check_updates_on_start: bool = True
 
     def resolved_download_dir(self) -> Path:
         return Path(self.download_dir).expanduser() if self.download_dir else default_download_dir()
@@ -79,7 +90,26 @@ def _coerce(raw: dict[str, Any]) -> Settings:
         settings = replace(settings, audio_bitrate_kbps=defaults.audio_bitrate_kbps)
     if settings.quality_height < 0:
         settings = replace(settings, quality_height=0)
+    if settings.rate_limit_kbps < 0:
+        settings = replace(settings, rate_limit_kbps=0)
+    if settings.cookies_from_browser and settings.cookies_from_browser not in COOKIE_BROWSERS:
+        settings = replace(settings, cookies_from_browser="")
+    try:
+        validate_proxy(settings.proxy)
+    except ValueError:
+        settings = replace(settings, proxy="")
     return settings
+
+
+def engine_options(settings: Settings) -> EngineOptions:
+    """Map persisted settings onto the download engine's options."""
+    return EngineOptions(
+        rate_limit_kbps=settings.rate_limit_kbps,
+        proxy=settings.proxy,
+        cookies_from_browser=settings.cookies_from_browser,
+        embed_metadata=settings.embed_metadata,
+        embed_thumbnail=settings.embed_thumbnail,
+    )
 
 
 class SettingsStore:

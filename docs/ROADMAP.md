@@ -15,21 +15,21 @@ Each phase must be working and tested before the next begins.
 - [x] GIF creation for videos ≤ 10 seconds (local FFmpeg, palette-optimised)
 - [x] Unit, integration (local HTTP server) and GUI smoke tests
 
-## Phase 2 — Modern GUI & progress
-- [ ] Sidebar navigation (Home / Downloads / History / Settings), stacked pages
-- [ ] Dark (default) and light QSS themes, typography, spacing system
-- [ ] Media preview card with async thumbnail loading
-- [ ] Per-download progress cards with state colours and subtle animations
-- [ ] Responsive layout behaviour on resize
+## Phase 2 — Modern GUI & progress ✅
+- [x] Sidebar navigation (Home / Downloads / History / Settings), stacked pages
+- [x] Dark (default) and light QSS themes, typography, spacing system
+- [x] Media preview card with async thumbnail loading
+- [x] Per-download progress cards with state colours and subtle animations
+- [x] Responsive layout behaviour on resize
 
-## Phase 3 — Queue, concurrency, playlists, history
-- [ ] `DownloadQueue` service with configurable concurrency (QThreadPool)
-- [ ] Retry, cancel and resume (`.part` continuation)
-- [ ] Playlist expansion with per-entry selection
-- [ ] SQLite download history with search and “open folder”
-- [ ] Subtitle downloads (language picker, embed or sidecar)
-- [ ] Clipboard URL detection
-- [ ] Advanced settings (filename template, rate limit, proxy, cookies-from-browser)
+## Phase 3 — Queue, concurrency, playlists, history ✅
+- [x] `DownloadQueue` service with configurable concurrency (QThreadPool)
+- [x] Retry, cancel and resume (`.part` continuation)
+- [x] Playlist expansion with per-entry selection
+- [x] SQLite download history with search and “open folder”
+- [x] Subtitle downloads (language picker, embed or sidecar)
+- [x] Clipboard URL detection
+- [x] Advanced settings (filename template, rate limit, proxy, cookies-from-browser)
 
 ## Phase 4 — Dependencies, packaging, CI
 - [ ] Dependency manager: detect / download FFmpeg and Deno into the tools dir

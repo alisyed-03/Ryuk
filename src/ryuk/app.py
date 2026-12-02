@@ -42,13 +42,17 @@ def main(argv: list[str] | None = None) -> int:
     from PySide6.QtWidgets import QApplication
 
     from ryuk.gui.main_window import MainWindow
+    from ryuk.gui.services import AppServices
+    from ryuk.gui.theme import apply_theme
 
     app = QApplication(argv if argv is not None else sys.argv)
     app.setApplicationName(__app_name__)
     app.setApplicationVersion(__version__)
     app.setOrganizationName(__app_name__)
 
-    window = MainWindow()
+    services = AppServices.create()
+    apply_theme(app, services.settings.settings.theme)
+    window = MainWindow(services)
     window.show()
     return app.exec()
 

@@ -131,6 +131,7 @@ class DownloadRequest:
     audio_codec: AudioCodec = AudioCodec.MP3
     audio_bitrate_kbps: int = 192
     is_playlist: bool = False
+    playlist_items: str | None = None  # e.g. "1,3,5-7"; None = all
     subtitles: tuple[str, ...] = ()
     embed_subtitles: bool = True
     filename_template: str | None = None

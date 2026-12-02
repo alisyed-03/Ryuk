@@ -61,3 +61,21 @@ def test_save_is_atomic_no_temp_left(tmp_path: Path) -> None:
 
 def test_resolved_download_dir_default_uses_platform_dir() -> None:
     assert Settings().resolved_download_dir().name == "Ryuk"
+
+
+def test_advanced_values_validated(tmp_path: Path) -> None:
+    path = tmp_path / "settings.json"
+    path.write_text(
+        json.dumps({"proxy": "not a proxy", "cookies_from_browser": "ie6", "rate_limit_kbps": -5})
+    )
+    s = SettingsStore(path).settings
+    assert s.proxy == "" and s.cookies_from_browser == "" and s.rate_limit_kbps == 0
+
+
+def test_engine_options_mapping(tmp_path: Path) -> None:
+    from ryuk.config.settings import engine_options
+
+    store = SettingsStore(tmp_path / "s.json")
+    s = store.update(proxy="http://p:3128", rate_limit_kbps=100, embed_thumbnail=True)
+    opts = engine_options(s)
+    assert opts.proxy == "http://p:3128" and opts.rate_limit_kbps == 100 and opts.embed_thumbnail

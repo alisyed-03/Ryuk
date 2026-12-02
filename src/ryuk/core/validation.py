@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 from ryuk.core.errors import InvalidDestinationError, InvalidUrlError
 
 _ALLOWED_SCHEMES = frozenset({"http", "https"})
+_PROXY_SCHEMES = frozenset({"http", "https", "socks4", "socks4a", "socks5", "socks5h"})
 _MAX_URL_LENGTH = 4096
 _URL_IN_TEXT_RE = re.compile(r"https?://[^\s<>\"']+", re.IGNORECASE)
 
@@ -87,3 +88,21 @@ def validate_destination(path: str | os.PathLike[str]) -> Path:
             f"Ryuk doesn't have permission to save files in '{directory}'.", detail=str(exc)
         ) from exc
     return directory.resolve()
+
+
+def validate_proxy(raw: str) -> str:
+    """Validate a proxy URL such as ``socks5://127.0.0.1:1080``. Empty means no proxy."""
+    proxy = (raw or "").strip()
+    if not proxy:
+        return ""
+    parts = urlsplit(proxy)
+    if parts.scheme.lower() not in _PROXY_SCHEMES or not parts.hostname:
+        raise ValueError(
+            "Proxy must look like http://host:port or socks5://host:port "
+            f"(supported: {', '.join(sorted(_PROXY_SCHEMES))})."
+        )
+    try:
+        _ = parts.port  # raises ValueError for a malformed port
+    except ValueError as exc:
+        raise ValueError("Proxy port must be a number between 0 and 65535.") from exc
+    return proxy

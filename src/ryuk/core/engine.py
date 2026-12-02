@@ -23,12 +23,14 @@ from ryuk.core.errors import CancelledError, RyukError, translate_exception, tra
 from ryuk.core.formats import build_format_params, output_template
 from ryuk.core.gif import GifError, GifTooLongError, create_gif
 from ryuk.core.models import (
+    AudioCodec,
     DownloadProgress,
     DownloadRequest,
     DownloadResult,
     DownloadStatus,
     MediaKind,
 )
+from ryuk.core.options import EngineOptions
 from ryuk.core.validation import normalize_url, validate_destination
 from ryuk.core.ytdl_logger import YtdlLogger
 
@@ -91,9 +93,11 @@ class DownloadEngine:
         self,
         dependencies: DependencyReport | None = None,
         extra_params: Mapping[str, Any] | None = None,
+        options: EngineOptions | None = None,
     ) -> None:
         self._deps = dependencies
         self._extra_params = dict(extra_params or {})
+        self.options = options or EngineOptions()
 
     @property
     def dependencies(self) -> DependencyReport:
@@ -115,6 +119,7 @@ class DownloadEngine:
             "outtmpl": {"default": output_template(request)},
             "windowsfilenames": True,  # portable names even when saved on Linux/macOS
             "noplaylist": not request.is_playlist,
+            **({"playlist_items": request.playlist_items} if request.playlist_items else {}),
             "ignoreerrors": "only_download" if request.is_playlist else False,
             "continuedl": True,  # resume .part files after cancel/retry
             "retries": 10,
@@ -124,9 +129,17 @@ class DownloadEngine:
             "postprocessor_hooks": [lambda d: self._on_postprocess(d, state)],
             "post_hooks": [lambda path: state.files.append(Path(path))],
             **ytdlp_dependency_params(self.dependencies),
+            **self.options.ytdlp_params(),
             **build_format_params(request, can_merge=self.dependencies.can_merge),
             **self._extra_params,
         }
+        audio_original = (
+            request.kind is MediaKind.AUDIO and request.audio_codec is AudioCodec.ORIGINAL
+        )
+        params["postprocessors"] = [
+            *params.get("postprocessors", []),
+            *self.options.postprocessors(self.dependencies.can_merge, audio_original),
+        ]
         return params
 
     @staticmethod

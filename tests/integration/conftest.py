@@ -135,6 +135,11 @@ def _make_media(root: Path) -> None:
         "v720.m3u8\n",
         encoding="utf-8",
     )
+    (root / "multi.html").write_text(
+        "<!doctype html><html><head><title>Two Clips</title></head><body>"
+        '<video src="clip.mp4"></video><video src="long.mp4"></video></body></html>',
+        encoding="utf-8",
+    )
     (root / "page.html").write_text(
         "<!doctype html><html><head><title>Test Page Video</title></head>"
         '<body><video controls src="clip.mp4"></video></body></html>',

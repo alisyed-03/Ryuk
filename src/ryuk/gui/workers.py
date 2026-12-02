@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from collections.abc import Callable
 
 from PySide6.QtCore import QObject, QRunnable, Signal
 
@@ -54,12 +55,24 @@ class DownloadSignals(QObject):
 
 
 class DownloadWorker(QRunnable):
-    def __init__(self, request: DownloadRequest, engine: DownloadEngine | None = None) -> None:
+    """Run one download. Results are delivered via Qt signals and, optionally,
+    plain callbacks invoked on the worker thread (used by the queue)."""
+
+    def __init__(
+        self,
+        request: DownloadRequest,
+        engine: DownloadEngine | None = None,
+        cancel_event: threading.Event | None = None,
+        on_progress: Callable[[DownloadProgress], None] | None = None,
+        on_done: Callable[[DownloadResult], None] | None = None,
+    ) -> None:
         super().__init__()
         self.request = request
         self.engine = engine or DownloadEngine()
         self.signals = DownloadSignals()
-        self._cancel = threading.Event()
+        self._cancel = cancel_event or threading.Event()
+        self._on_progress = on_progress
+        self._on_done = on_done
 
     def cancel(self) -> None:
         self._cancel.set()
@@ -68,16 +81,26 @@ class DownloadWorker(QRunnable):
     def cancelled(self) -> bool:
         return self._cancel.is_set()
 
+    def _progress(self, p: DownloadProgress) -> None:
+        if self._on_progress is not None:
+            self._on_progress(p)
+        self.signals.progress.emit(p)
+
     def run(self) -> None:
         try:
             result = self.engine.download(
-                self.request, on_progress=self.signals.progress.emit, cancel_event=self._cancel
+                self.request, on_progress=self._progress, cancel_event=self._cancel
             )
         except Exception as exc:  # engine.download shouldn't raise, but be defensive
             log.exception("Unexpected download error")
             result = DownloadResult(
                 status=DownloadStatus.FAILED, error=translate_exception(exc).user_message
             )
+        if self._on_done is not None:
+            try:
+                self._on_done(result)
+            except Exception:
+                log.exception("on_done callback failed")
         self.signals.finished.emit(result)
 
 

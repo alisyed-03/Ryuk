@@ -47,6 +47,13 @@ def log_dir() -> Path:
     return _ensure(Path(platformdirs.user_log_dir(_APP_DIR_NAME, appauthor=False)))
 
 
+def cache_dir() -> Path:
+    base = _override()
+    if base:
+        return _ensure(base / "cache")
+    return _ensure(Path(platformdirs.user_cache_dir(_APP_DIR_NAME, appauthor=False)))
+
+
 def tools_dir() -> Path:
     """Where downloaded helper binaries (FFmpeg, Deno) are installed."""
     return data_dir() / "bin"
