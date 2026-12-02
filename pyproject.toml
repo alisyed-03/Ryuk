@@ -1,0 +1,61 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ryuk"
+dynamic = ["version"]
+description = "A modern desktop media downloader powered by yt-dlp."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Ali Syed" }]
+requires-python = ">=3.10"
+dependencies = [
+    "yt-dlp[default]>=2025.11.12",
+    "PySide6-Essentials>=6.6",
+    "platformdirs>=4.0",
+]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS",
+    "Environment :: X11 Applications :: Qt",
+    "Topic :: Multimedia :: Video",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-qt>=4.4", "ruff>=0.5", "mypy>=1.10"]
+
+[project.gui-scripts]
+ryuk = "ryuk.app:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "ryuk.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+markers = [
+    "integration: exercises real yt-dlp + FFmpeg against a local HTTP server",
+]
+qt_api = "pyside6"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.mypy]
+python_version = "3.10"
+packages = ["ryuk"]
+mypy_path = "src"
+ignore_missing_imports = true
+warn_unused_ignores = true

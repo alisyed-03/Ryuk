@@ -1,0 +1,44 @@
+# Roadmap
+
+Each phase must be working and tested before the next begins.
+
+## Phase 1 — Functional MVP ✅
+- [x] Project skeleton, `pyproject.toml`, layered package layout
+- [x] URL validation and site detection
+- [x] Metadata inspection on a background thread (title, uploader, duration, resolutions)
+- [x] Video (MP4 / WebM / MKV) and audio (MP3 / M4A / WAV / Opus / FLAC / original) modes
+- [x] Quality presets (Best, 4K, 1440p, 1080p, 720p, 480p, 360p), filtered to what the media offers
+- [x] Destination picker with writability check, remembered in settings
+- [x] Working downloads with progress bar, speed, size, ETA, cancel
+- [x] Friendly error messages for unsupported sites, DRM, geo-blocks, network, missing FFmpeg
+- [x] Persistent JSON settings, rotating log file
+- [x] GIF creation for videos ≤ 10 seconds (local FFmpeg, palette-optimised)
+- [x] Unit, integration (local HTTP server) and GUI smoke tests
+
+## Phase 2 — Modern GUI & progress
+- [ ] Sidebar navigation (Home / Downloads / History / Settings), stacked pages
+- [ ] Dark (default) and light QSS themes, typography, spacing system
+- [ ] Media preview card with async thumbnail loading
+- [ ] Per-download progress cards with state colours and subtle animations
+- [ ] Responsive layout behaviour on resize
+
+## Phase 3 — Queue, concurrency, playlists, history
+- [ ] `DownloadQueue` service with configurable concurrency (QThreadPool)
+- [ ] Retry, cancel and resume (`.part` continuation)
+- [ ] Playlist expansion with per-entry selection
+- [ ] SQLite download history with search and “open folder”
+- [ ] Subtitle downloads (language picker, embed or sidecar)
+- [ ] Clipboard URL detection
+- [ ] Advanced settings (filename template, rate limit, proxy, cookies-from-browser)
+
+## Phase 4 — Dependencies, packaging, CI
+- [ ] Dependency manager: detect / download FFmpeg and Deno into the tools dir
+- [ ] In-app yt-dlp updater (per-user wheel overlay)
+- [ ] PyInstaller one-dir spec, Inno Setup installer, portable zip
+- [ ] GitHub Actions: lint + tests on Windows/Linux/macOS, tagged release builds
+
+## Phase 5 — Polish & release
+- [ ] UI polish pass, keyboard shortcuts, accessibility
+- [ ] Performance: lazy extractor loading, thumbnail cache
+- [ ] User guide, screenshots, contributing guide, changelog
+- [ ] v1.0.0 release
