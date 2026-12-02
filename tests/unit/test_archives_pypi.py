@@ -197,3 +197,34 @@ def test_bootstrap_does_not_import_ytdlp() -> None:
     code = "import sys, ryuk.app, ryuk.bootstrap; print('yt_dlp' in sys.modules)"
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert out.stdout.strip() == "False"
+
+
+def test_net_retries_transient_errors(monkeypatch: pytest.MonkeyPatch) -> None:
+    import urllib.error
+    import urllib.request
+
+    from ryuk.core import net
+    from ryuk.core.errors import NetworkError
+
+    calls: list[str] = []
+
+    def flaky(request, timeout, context):  # type: ignore[no-untyped-def]
+        calls.append(request.full_url)
+        if len(calls) < 3:
+            raise TimeoutError("handshake timed out")
+        return "response"
+
+    monkeypatch.setattr(net, "RETRY_DELAY", 0)
+    monkeypatch.setattr(urllib.request, "urlopen", flaky)
+    assert net._open("https://example.com/x", 1) == "response"
+    assert len(calls) == 3
+
+    def not_found(request, timeout, context):  # type: ignore[no-untyped-def]
+        calls.append("404")
+        raise urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, None)  # type: ignore[arg-type]
+
+    calls.clear()
+    monkeypatch.setattr(urllib.request, "urlopen", not_found)
+    with pytest.raises(NetworkError):
+        net._open("https://example.com/missing", 1)
+    assert calls == ["404"]  # client errors are not retried

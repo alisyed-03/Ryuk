@@ -15,6 +15,8 @@ import os
 import ssl
 import tempfile
 import threading
+import time
+import urllib.error
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
@@ -50,14 +52,34 @@ def _check_url(url: str) -> None:
         raise ValueError(f"Refusing non-HTTP URL: {url}")
 
 
+RETRIES = 3
+RETRY_DELAY = 2.0  # seconds, doubled after each failed attempt
+
+
+def _transient(exc: OSError) -> bool:
+    """Timeouts, resets and 5xx/429 responses are worth retrying; 4xx are not."""
+    if isinstance(exc, urllib.error.HTTPError):
+        return exc.code >= 500 or exc.code == 429
+    return True
+
+
 def _open(url: str, timeout: float) -> Any:
     _check_url(url)
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     context = ssl_context() if url.startswith("https://") else None
-    try:
-        return urllib.request.urlopen(request, timeout=timeout, context=context)
-    except OSError as exc:  # URLError/HTTPError/timeouts are OSError subclasses
-        raise NetworkError(detail=f"{url}: {exc}") from exc
+    delay = RETRY_DELAY
+    for attempt in range(1, RETRIES + 1):
+        try:
+            return urllib.request.urlopen(request, timeout=timeout, context=context)
+        except OSError as exc:  # URLError/HTTPError/timeouts are OSError subclasses
+            if attempt == RETRIES or not _transient(exc):
+                raise NetworkError(detail=f"{url}: {exc}") from exc
+            log.warning(
+                "Attempt %d for %s failed (%s); retrying in %.0fs", attempt, url, exc, delay
+            )
+            time.sleep(delay)
+            delay *= 2
+    raise AssertionError("unreachable")
 
 
 def resolve_url(url: str, timeout: float = 20.0) -> str:

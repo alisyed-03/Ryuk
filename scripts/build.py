@@ -116,9 +116,11 @@ def package_windows(require_all: bool) -> list[Path]:
 
 
 def make_zip() -> Path:
-    archive = DIST / f"{BASENAME}-portable"
-    shutil.make_archive(str(archive), "zip", root_dir=DIST, base_dir="Ryuk")
-    return archive.with_suffix(".zip")
+    # Not Path.with_suffix: the version's dots would be taken for a suffix.
+    archive = shutil.make_archive(
+        str(DIST / f"{BASENAME}-portable"), "zip", root_dir=DIST, base_dir="Ryuk"
+    )
+    return Path(archive)
 
 
 # -------------------------------------------------------------------- macOS
