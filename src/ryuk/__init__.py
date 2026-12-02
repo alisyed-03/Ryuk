@@ -3,4 +3,4 @@
 __all__ = ["__app_name__", "__version__"]
 
 __app_name__ = "Ryuk"
-__version__ = "1.0.0"
+__version__ = "1.0.1"

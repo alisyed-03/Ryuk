@@ -77,6 +77,26 @@ class MissingDependencyError(RyukError):
     user_message = "A required component (FFmpeg) is missing, so this format can't be produced."
 
 
+class FFmpegUnusableError(MissingDependencyError):
+    """FFmpeg exists on disk but the operating system won't let it run."""
+
+    user_message = (
+        "FFmpeg is installed but couldn't be started. Security software may be blocking it."
+    )
+
+    @classmethod
+    def with_reason(cls, reason: str) -> FFmpegUnusableError:
+        return cls(
+            f"FFmpeg is installed but couldn't be started ({reason}). "
+            "Security software such as an antivirus or Smart App Control may be blocking it.",
+            detail=reason,
+        )
+
+
+class FFmpegFailedError(RyukError):
+    user_message = "FFmpeg failed while processing this media."
+
+
 class LiveStreamError(RyukError):
     user_message = "This live stream hasn't started yet or can't be downloaded right now."
 
@@ -109,7 +129,12 @@ _RULES: tuple[_Rule, ...] = (
         r"confirm your age|cookies",
         LoginRequiredError,
     ),
-    _rule(r"ffmpeg|ffprobe", MissingDependencyError),
+    _rule(
+        r"(ffmpeg|ffprobe)( and ffmpeg)? (is not installed|not found)|"
+        r"ffmpeg-location .* does not exist",
+        MissingDependencyError,
+    ),
+    _rule(r"ffmpeg|ffprobe", FFmpegFailedError),
     _rule(r"unsupported url|no video formats found|no media found", UnsupportedSiteError),
     _rule(
         r"live event will begin|premieres in|is not currently live|user is not live",

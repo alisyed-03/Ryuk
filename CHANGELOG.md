@@ -4,7 +4,13 @@ All notable changes to Ryuk are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [1.0.0] — unreleased
+## [1.0.1] — 2026-12-02
+
+### Fixed
+- When FFmpeg is installed but can't be started (for example because security software blocks it), downloads now say so and give the reason. Before, they wrongly said FFmpeg was missing.
+- Other FFmpeg failures are no longer reported as "FFmpeg is missing".
+
+## [1.0.0] — 2026-12-02
 
 First public release.
 

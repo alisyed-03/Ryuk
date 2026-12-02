@@ -5,11 +5,13 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+import sys
 import threading
 from pathlib import Path
 
 import pytest
 
+from ryuk.core.dependencies import Dependency, DependencyReport
 from ryuk.core.engine import DownloadEngine
 from ryuk.core.errors import MediaUnavailableError, UnsupportedSiteError
 from ryuk.core.inspector import MediaInspector
@@ -200,3 +202,25 @@ def test_failed_download_returns_friendly_error(media_server: MediaServer, tmp_p
     assert result.status is DownloadStatus.FAILED
     assert result.error and "ERROR" not in result.error
     assert events[-1].status is DownloadStatus.FAILED
+
+
+def test_ffmpeg_that_wont_start_is_reported(media_server: MediaServer, tmp_path: Path) -> None:
+    """A present but unrunnable FFmpeg (e.g. blocked by antivirus) gets a clear message."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    suffix = ".exe" if sys.platform == "win32" else ""
+    broken = {}
+    for name in ("ffmpeg", "ffprobe"):
+        exe = bin_dir / f"{name}{suffix}"
+        exe.write_text("not a program")
+        broken[name] = Dependency(name, exe)
+    deps = DependencyReport(
+        ffmpeg=broken["ffmpeg"], ffprobe=broken["ffprobe"], deno=Dependency("deno", None)
+    )
+    out = tmp_path / "out"
+    out.mkdir()
+    result = DownloadEngine(dependencies=deps).download(
+        DownloadRequest(url=media_server.url("hls/master.m3u8"), destination=out)
+    )
+    assert result.status is DownloadStatus.FAILED
+    assert result.error and "couldn't be started" in result.error

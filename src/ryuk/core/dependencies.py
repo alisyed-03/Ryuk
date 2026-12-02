@@ -99,6 +99,31 @@ def _probe_version(exe: Path, args: list[str]) -> str | None:
     return first_line[0] if first_line else None
 
 
+def start_error(exe: Path) -> str | None:
+    """Run ``exe -version`` and return why it failed, or ``None`` if it ran."""
+    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        out = subprocess.run(
+            [str(exe), "-version"],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=30,
+            check=False,
+            creationflags=creationflags,
+        )
+    except subprocess.TimeoutExpired:
+        return "it didn't respond within 30 seconds"
+    except OSError as exc:
+        return str(exc)
+    if out.returncode != 0:
+        lines = (out.stderr or out.stdout).strip().splitlines()
+        tail = f": {lines[-1]}" if lines else ""
+        return f"it exited with code {out.returncode}{tail}"
+    return None
+
+
 def _detect(name: str, version_args: list[str], probe: bool) -> Dependency:
     path = find_binary(name)
     version = _probe_version(path, version_args) if (path and probe) else None
