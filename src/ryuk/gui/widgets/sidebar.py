@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from importlib import resources
+
 from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QButtonGroup,
     QFrame,
@@ -71,10 +74,21 @@ class Sidebar(QFrame):
         layout.setSpacing(4)
 
         brand_row = QHBoxLayout()
-        brand_row.setContentsMargins(8, 0, 0, 18)
-        accent = QFrame()
-        accent.setObjectName("brandAccent")
-        accent.setFixedSize(8, 26)
+        brand_row.setContentsMargins(6, 0, 0, 18)
+        accent = QLabel()
+        accent.setObjectName("brandLogo")
+        logo = QPixmap(str(resources.files("ryuk") / "assets" / "ryuk.png"))
+        if not logo.isNull():
+            ratio = self.devicePixelRatioF() or 1.0
+            logo = logo.scaled(
+                int(32 * ratio),
+                int(32 * ratio),
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+            logo.setDevicePixelRatio(ratio)
+            accent.setPixmap(logo)
+        accent.setFixedSize(32, 32)
         brand = QLabel(__app_name__)
         brand.setObjectName("brand")
         brand_row.addWidget(accent)

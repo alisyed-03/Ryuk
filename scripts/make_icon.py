@@ -24,10 +24,36 @@ from PySide6.QtGui import (
     QPainter,
     QPainterPath,
     QPen,
+    QRadialGradient,
 )
 
 ASSETS = Path(__file__).resolve().parents[1] / "src" / "ryuk" / "assets"
 SIZES = (16, 24, 32, 48, 64, 128, 256)
+
+
+# Palette inspired by Ryuk (Death Note): midnight indigo, electric-blue spikes,
+# bone-white and a crimson belt.
+INDIGO_DARK = "#0b0d1f"
+INDIGO = "#232a5c"
+SPIKE_LIGHT = "#5b9bff"
+SPIKE_DARK = "#1d3a9e"
+BONE = "#e4eaf4"
+OUTLINE = "#05060f"
+CRIMSON = "#d1322a"
+
+
+def _spikes(s: float) -> QPainterPath:
+    """Jagged crown of spikes across the top half (shared silhouette, no face)."""
+    pts = [
+        (0, 150), (0, 70), (34, 104), (30, 30), (70, 86), (84, 6), (108, 78),
+        (128, 0), (148, 78), (172, 6), (186, 86), (226, 30), (222, 104), (256, 70),
+        (256, 150), (200, 128), (128, 140), (56, 128),
+    ]  # fmt: skip
+    path = QPainterPath(QPointF(pts[0][0] * s, pts[0][1] * s))
+    for x, y in pts[1:]:
+        path.lineTo(x * s, y * s)
+    path.closeSubpath()
+    return path
 
 
 def render(size: int) -> QImage:
@@ -36,25 +62,45 @@ def render(size: int) -> QImage:
     p = QPainter(img)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     s = size / 256.0
-    # Rounded square with a violet gradient.
+
+    # Rounded square, midnight-indigo radial glow.
     bg = QPainterPath()
     bg.addRoundedRect(QRectF(8 * s, 8 * s, 240 * s, 240 * s), 56 * s, 56 * s)
-    grad = QLinearGradient(QPointF(0, 0), QPointF(size, size))
-    grad.setColorAt(0.0, QColor("#9b7bff"))
-    grad.setColorAt(1.0, QColor("#5a35e8"))
-    p.fillPath(bg, grad)
-    # Download arrow + tray in white.
-    pen = QPen(QColor("#ffffff"))
-    pen.setWidthF(max(1.5, 26 * s))
+    glow = QRadialGradient(QPointF(128 * s, 150 * s), 170 * s)
+    glow.setColorAt(0.0, QColor(INDIGO))
+    glow.setColorAt(1.0, QColor(INDIGO_DARK))
+    p.fillPath(bg, glow)
+
+    # Blue spikes, clipped to the rounded square.
+    p.save()
+    p.setClipPath(bg)
+    spikes = QLinearGradient(QPointF(0, 0), QPointF(0, 150 * s))
+    spikes.setColorAt(0.0, QColor(SPIKE_LIGHT))
+    spikes.setColorAt(1.0, QColor(SPIKE_DARK))
+    p.fillPath(_spikes(s), spikes)
+    p.restore()
+
+    # Bone-white download arrow with a dark outline for contrast on the spikes.
+    shaft_top = 70
+    for color, width in ((OUTLINE, 40), (BONE, 24)):
+        pen = QPen(QColor(color))
+        pen.setWidthF(max(1.5, width * s))
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        p.setPen(pen)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawLine(QPointF(128 * s, shaft_top * s), QPointF(128 * s, 168 * s))
+        head = QPainterPath(QPointF(90 * s, 132 * s))
+        head.lineTo(128 * s, 170 * s)
+        head.lineTo(166 * s, 132 * s)
+        p.drawPath(head)
+
+    # Crimson tray, like Ryuk's belt.
+    pen = QPen(QColor(CRIMSON))
+    pen.setWidthF(max(1.5, 18 * s))
     pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
     p.setPen(pen)
-    p.drawLine(QPointF(128 * s, 58 * s), QPointF(128 * s, 150 * s))
-    arrow = QPainterPath(QPointF(84 * s, 110 * s))
-    arrow.lineTo(128 * s, 154 * s)
-    arrow.lineTo(172 * s, 110 * s)
-    p.drawPath(arrow)
-    p.drawLine(QPointF(70 * s, 196 * s), QPointF(186 * s, 196 * s))
+    p.drawLine(QPointF(80 * s, 206 * s), QPointF(176 * s, 206 * s))
     p.end()
     return img
 

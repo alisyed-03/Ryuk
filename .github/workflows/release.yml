@@ -149,9 +149,15 @@ jobs:
           cd out
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
-      - name: Create draft GitHub Release
+      - name: Create the GitHub Release, or add the files to an existing one
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" out/* \
-            --repo "$GITHUB_REPOSITORY" --title "Ryuk $GITHUB_REF_NAME" --generate-notes --draft
+          # A release created on github.com also creates its tag, which starts this
+          # workflow: attach the installers to it instead of failing on "already exists".
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" out/* \
+              --repo "$GITHUB_REPOSITORY" --title "Ryuk $GITHUB_REF_NAME" --generate-notes --draft
+          fi
