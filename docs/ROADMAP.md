@@ -43,7 +43,7 @@ Each phase must be working and tested before the next begins.
 - [x] UI polish pass, keyboard shortcuts (F1 list), drag-and-drop links, accessible names
 - [x] Performance: debounced site detection with background regex warm-up, thumbnail disk cache
 - [x] User guide, screenshots, contributing guide, changelog
-- [ ] v1.0.0 release: push tag `v1.0.0` to run the release workflow and review the draft release
+- [x] v1.0.0 release
 
 ## Ideas after 1.0
 - Code-signed Windows builds (removes the SmartScreen warning)

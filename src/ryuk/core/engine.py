@@ -18,8 +18,18 @@ from typing import Any
 import yt_dlp
 from yt_dlp.utils import DownloadCancelled
 
-from ryuk.core.dependencies import DependencyReport, detect_dependencies, ytdlp_dependency_params
-from ryuk.core.errors import CancelledError, RyukError, translate_exception, translate_message
+from ryuk.core.dependencies import (
+    DependencyReport,
+    detect_dependencies,
+    with_working_ffmpeg,
+    ytdlp_dependency_params,
+)
+from ryuk.core.errors import (
+    CancelledError,
+    RyukError,
+    translate_exception,
+    translate_message,
+)
 from ryuk.core.formats import build_format_params, output_template
 from ryuk.core.gif import GifError, GifTooLongError, create_gif
 from ryuk.core.models import (
@@ -217,6 +227,7 @@ class DownloadEngine:
         try:
             url = normalize_url(request.url)
             state.check_cancelled()
+            self._deps = with_working_ffmpeg(self.dependencies)
             params = self.build_params(request, state, logger)
             with yt_dlp.YoutubeDL(params) as ydl:
                 retcode = ydl.download([url])
