@@ -149,7 +149,7 @@ class ComponentsSection(Card):
             supported = True
             if name == "ffmpeg":
                 try:
-                    tools.ffmpeg_asset_name()
+                    tools.ffmpeg_platform()
                 except tools.UnsupportedPlatformError as exc:
                     supported = False
                     if not dep.available:

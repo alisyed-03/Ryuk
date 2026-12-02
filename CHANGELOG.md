@@ -31,5 +31,10 @@ First public release.
 - FFmpeg and Deno detection, plus one-click, SHA-256-verified installs on Windows and Linux.
 
 ### Distribution
-- Windows installer (per-user, no admin rights) and portable zip built by GitHub Actions, with FFmpeg (LGPL) and Deno bundled.
+- Installers for every desktop OS, each with FFmpeg and Deno bundled:
+  - Windows x64 and native ARM64 (Inno Setup, per user, no admin rights) plus portable zips.
+  - macOS DMGs for Apple Silicon and Intel.
+  - Linux `.deb` and AppImage for x64 and ARM64.
+- Each package is smoke-tested in CI with a real download before it is published, with `SHA256SUMS.txt`.
+- The FFmpeg installer follows the newest stable upstream series, and installs FFmpeg in the app on macOS too.
 - `--self-test` and `--self-test-url` for checking a build.

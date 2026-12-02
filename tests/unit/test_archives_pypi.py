@@ -112,19 +112,82 @@ def test_parse_checksums() -> None:
 
 
 @pytest.mark.parametrize(
-    ("plat", "expected"), [("win32", "win64-lgpl-7.1.zip"), ("linux", "linux64-lgpl-7.1.tar.xz")]
+    ("plat", "machine", "expected"),
+    [
+        ("win32", "AMD64", "win64"),
+        ("win32", "ARM64", "winarm64"),
+        ("linux", "x86_64", "linux64"),
+        ("linux", "aarch64", "linuxarm64"),
+        ("darwin", "arm64", "macos-arm64"),
+        ("darwin", "x86_64", "macos-amd64"),
+    ],
 )
-def test_ffmpeg_asset_name(monkeypatch: pytest.MonkeyPatch, plat: str, expected: str) -> None:
+def test_ffmpeg_platform(
+    monkeypatch: pytest.MonkeyPatch, plat: str, machine: str, expected: str
+) -> None:
     monkeypatch.setattr(sys, "platform", plat)
-    monkeypatch.setattr(tools.platform, "machine", lambda: "AMD64")
-    assert tools.ffmpeg_asset_name().endswith(expected)
+    monkeypatch.setattr(tools.platform, "machine", lambda: machine)
+    assert tools.ffmpeg_platform() == expected
+    assert tools.ffmpeg_supported()
 
 
-def test_ffmpeg_unsupported_on_macos(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(sys, "platform", "darwin")
-    with pytest.raises(tools.UnsupportedPlatformError) as exc:
-        tools.ffmpeg_asset_name()
-    assert "brew install ffmpeg" in exc.value.user_message
+def test_ffmpeg_unsupported_platform(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "platform", "freebsd14")
+    assert not tools.ffmpeg_supported()
+    with pytest.raises(tools.UnsupportedPlatformError):
+        tools.ffmpeg_platform()
+
+
+# Asset names as published by the FFmpeg-Builds "latest" release (Dec 2026).
+_RELEASE_ASSETS = [
+    f"ffmpeg-{series}-latest-{plat}-{lic}.{ext}"
+    for series, plat, ext in [
+        (s, p, "zip" if p.startswith("win") else "tar.xz")
+        for s in ("master", "n8.1", "n9.1")
+        for p in ("win64", "winarm64", "linux64", "linuxarm64")
+    ]
+    for lic in (
+        ("gpl", "lgpl", "lgpl-shared")
+        if series == "master"
+        else (f"gpl-{series[1:]}", f"lgpl-{series[1:]}", f"lgpl-shared-{series[1:]}")
+    )
+]
+
+
+@pytest.mark.parametrize("plat", ["win64", "winarm64", "linux64", "linuxarm64"])
+def test_select_release_asset_prefers_newest_stable_lgpl(plat: str) -> None:
+    sums = {name: "a" * 64 for name in _RELEASE_ASSETS}
+    asset, version = tools.select_release_asset(sums, plat)
+    ext = "zip" if plat.startswith("win") else "tar.xz"
+    assert (asset, version) == (f"ffmpeg-n9.1-latest-{plat}-lgpl-9.1.{ext}", "9.1")
+
+
+def test_select_release_asset_version_ordering() -> None:
+    sums = {
+        "ffmpeg-n10.0-latest-win64-lgpl-10.0.zip": "a" * 64,
+        "ffmpeg-n9.1-latest-win64-lgpl-9.1.zip": "b" * 64,
+        "ffmpeg-n10.0-latest-win64-gpl-10.0.zip": "c" * 64,
+    }
+    assert tools.select_release_asset(sums, "win64")[1] == "10.0"  # numeric, not lexical
+    with pytest.raises(tools.ToolInstallError):
+        tools.select_release_asset(sums, "winarm64")
+
+
+def test_windows_arm_falls_back_to_x64_wheels(monkeypatch: pytest.MonkeyPatch) -> None:
+    from ryuk.core import pypi
+
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(pypi.platform, "machine", lambda: "ARM64")
+    urls = [
+        {"packagetype": "bdist_wheel", "filename": "deno-2-py3-none-win_amd64.whl"},
+        {"packagetype": "bdist_wheel", "filename": "deno-2-py3-none-macosx_11_0_arm64.whl"},
+    ]
+    assert pypi.platform_wheel_tags() == ("win_arm64", "win_amd64")
+    picked = _pick_wheel(urls, pypi.platform_wheel_tags())
+    assert picked is not None and picked["filename"].endswith("win_amd64.whl")
+    urls.insert(0, {"packagetype": "bdist_wheel", "filename": "deno-2-py3-none-win_arm64.whl"})
+    picked = _pick_wheel(urls, pypi.platform_wheel_tags())
+    assert picked is not None and picked["filename"].endswith("win_arm64.whl")
 
 
 def test_bootstrap_does_not_import_ytdlp() -> None:

@@ -29,6 +29,29 @@ def _ffmpeg(*args: str) -> None:
     subprocess.run([FFMPEG, "-loglevel", "error", "-y", *args], check=True)
 
 
+@functools.lru_cache(maxsize=1)
+def _video_encoder() -> str:
+    """Best available H.264 encoder (LGPL builds lack libx264), else MPEG-4."""
+    assert FFMPEG
+    out = subprocess.run(
+        [FFMPEG, "-hide_banner", "-encoders"], capture_output=True, text=True, check=True
+    ).stdout
+    for name in ("libx264", "libopenh264"):
+        if re.search(rf"\s{name}\s", out):
+            return name
+    return "mpeg4"
+
+
+def _vcodec(bitrate: str = "1M") -> list[str]:
+    encoder = _video_encoder()
+    args = ["-c:v", encoder, "-pix_fmt", "yuv420p"]
+    if encoder == "libx264":
+        return [*args, "-preset", "ultrafast"]
+    if encoder == "mpeg4":  # repeat codec headers on keyframes so HLS segments stay decodable
+        return [*args, "-b:v", bitrate, "-bsf:v", "dump_extra"]
+    return [*args, "-b:v", bitrate]
+
+
 def _make_media(root: Path) -> None:
     # Muxed MP4 (H.264 + AAC), 3 s.
     _ffmpeg(
@@ -42,10 +65,7 @@ def _make_media(root: Path) -> None:
         "sine=frequency=440",
         "-t",
         "3",
-        "-c:v",
-        "libx264",
-        "-pix_fmt",
-        "yuv420p",
+        *_vcodec(),
         "-c:a",
         "aac",
         "-shortest",
@@ -59,14 +79,9 @@ def _make_media(root: Path) -> None:
         "nullsrc=s=640x360:r=25,geq=random(1)*255:128:128",
         "-t",
         "4",
-        "-c:v",
-        "libx264",
-        "-preset",
-        "ultrafast",
+        *_vcodec("4M"),
         "-b:v",
         "4M",
-        "-pix_fmt",
-        "yuv420p",
         str(root / "big.mp4"),
     )
     # 12 s clip: longer than the GIF limit.
@@ -77,10 +92,7 @@ def _make_media(root: Path) -> None:
         "testsrc=size=320x180:rate=10",
         "-t",
         "12",
-        "-c:v",
-        "libx264",
-        "-pix_fmt",
-        "yuv420p",
+        *_vcodec(),
         str(root / "long.mp4"),
     )
     # HLS with separate video renditions (360p, 720p) and one audio rendition,
@@ -95,10 +107,7 @@ def _make_media(root: Path) -> None:
             f"testsrc=size={width}x{height}:rate=25",
             "-t",
             "2",
-            "-c:v",
-            "libx264",
-            "-pix_fmt",
-            "yuv420p",
+            *_vcodec(),
             "-an",
             "-f",
             "hls",
@@ -162,6 +171,13 @@ class _Handler(SimpleHTTPRequestHandler):
         header = self.headers.get("Range", "")
         match = re.fullmatch(r"bytes=(\d+)-(\d*)", header.strip())
         path = Path(self.translate_path(self.path))
+        redirect = path.with_name(path.name + ".redirect")
+        if not path.exists() and redirect.is_file():  # "<file>.redirect" holds a target path
+            self.send_response(302)
+            self.send_header("Location", redirect.read_text().strip())
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return None
         if not match or not path.is_file():
             return super().send_head()
         size = path.stat().st_size

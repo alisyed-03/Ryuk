@@ -46,20 +46,33 @@
 
 ## Install
 
-### Windows
+Download the file for your system from the [Releases page](https://github.com/alisyed-03/Ryuk/releases). Every
+package includes FFmpeg and Deno, so there is nothing else to install.
 
-Download the latest release from the [Releases page](https://github.com/alisyed-03/Ryuk/releases):
+| System | Download | Notes |
+|--------|----------|-------|
+| Windows 10/11 (Intel/AMD) | `Ryuk-<version>-windows-x64-setup.exe` | Installs for your user only; no admin rights needed. |
+| Windows 11 on ARM (Snapdragon etc.) | `Ryuk-<version>-windows-arm64-setup.exe` | Native ARM64 build. |
+| Windows, no install | `Ryuk-<version>-windows-<arch>-portable.zip` | Unzip anywhere and run `Ryuk.exe`. |
+| macOS 14+ (Apple Silicon) | `Ryuk-<version>-macos-arm64.dmg` | Open it and drag Ryuk to Applications. |
+| macOS 14+ (Intel) | `Ryuk-<version>-macos-x64.dmg` | |
+| Ubuntu/Debian (x64 or ARM64) | `ryuk_<version>_amd64.deb` / `_arm64.deb` | Install with `sudo apt install ./ryuk_<version>_amd64.deb`, then run `ryuk` or use the app menu. |
+| Any Linux (x64 or ARM64) | `Ryuk-<version>-linux-<arch>.AppImage` | Portable: `chmod +x` it and run. |
 
-- **`Ryuk-Setup-<version>.exe`**: installer. It installs for your user only, needs no admin rights, and adds Start-menu and optional desktop shortcuts.
-- **`Ryuk-<version>-windows-x64.zip`**: portable. Unzip it anywhere and run `Ryuk.exe`.
+`SHA256SUMS.txt` on the release page lists every file's checksum.
 
-Both include FFmpeg and Deno, so there is nothing else to install. Windows SmartScreen may warn about an unsigned app
-the first time; choose **More info → Run anyway**.
+**First launch of an unsigned app.** The builds aren't code-signed yet:
 
-### macOS and Linux
+- **Windows:** SmartScreen may warn. Choose **More info → Run anyway**.
+- **macOS:** right-click Ryuk in Applications and choose **Open**, then **Open** again, or allow it under
+  **System Settings → Privacy & Security**.
 
-Run from source (below). On macOS, install FFmpeg with `brew install ffmpeg`. On Linux, install `ffmpeg` with your
-package manager, or let Ryuk install it from **Settings → Components**.
+**Requirements:**
+
+- **Linux:** glibc 2.34+ on x64 (Ubuntu 22.04+, Debian 12+) and 2.39+ on ARM64 (Ubuntu 24.04+). These limits come
+  from Qt.
+- **Windows on ARM:** the bundled Deno is the x64 build, because Deno has no Windows ARM64 release. Windows 11 runs it
+  under emulation.
 
 ## Using Ryuk
 
@@ -102,16 +115,24 @@ pip install -e ".[build]"
 python scripts/build.py
 ```
 
-This fetches FFmpeg (LGPL build) and Deno and checks their hashes, builds `dist/Ryuk/` with PyInstaller and zips it.
-On Windows, `iscc /DAppVersion=<version> installer/ryuk.iss` then builds the installer. Check a build with:
+This fetches FFmpeg and Deno for the current OS and CPU and checks their hashes. It builds the app with PyInstaller,
+then packages it with that platform's own tools:
+
+| Platform | Package | Tool needed |
+|----------|---------|-------------|
+| Windows | setup `.exe` and portable `.zip` | [Inno Setup 6.3+](https://jrsoftware.org/isinfo.php) |
+| macOS | `.dmg` | built in (`hdiutil`) |
+| Linux | `.deb` and `.AppImage` | `dpkg-deb`, and [appimagetool](https://github.com/AppImage/appimagetool) on the `PATH` or in `APPIMAGETOOL` |
+
+Each platform builds its own packages; there is no cross-compiling. Smoke-test a package with a real download:
 
 ```bash
-dist/Ryuk/Ryuk --self-test
+python scripts/smoke_test.py dist/Ryuk/Ryuk --bundled-root dist/Ryuk
 ```
 
-Pushing a `v*` tag runs the [release workflow](.github/workflows/release.yml). It builds and self-tests the Windows app,
-including a real download through the bundled FFmpeg, then attaches the installer and portable zip to a draft
-GitHub Release.
+Pushing a `v*` tag runs the [release workflow](.github/workflows/release.yml). It builds all six targets: Windows
+x64/ARM64, macOS Apple Silicon/Intel and Linux x64/ARM64. It smoke-tests each app folder and each installed package
+(installer, DMG, deb, AppImage), then attaches everything to a draft GitHub Release with `SHA256SUMS.txt`.
 
 ## Tests
 
@@ -121,7 +142,8 @@ pytest
 
 Around 220 unit, integration and GUI tests. The integration and GUI tests generate media with FFmpeg and serve it from
 a local HTTP server, so the whole pipeline runs without internet access: extraction → download → merge/convert → GIF,
-plus the queue, history and update installer. CI runs them on Windows, macOS and Linux.
+plus the queue, history and update installer. CI runs them on Windows (x64 and ARM64), macOS, and Linux (x64 and
+ARM64). It also downloads the real FFmpeg and Deno builds on every platform Ryuk ships for.
 
 ## Architecture
 

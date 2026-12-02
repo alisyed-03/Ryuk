@@ -117,12 +117,15 @@ without admin rights:
 | Tool | Source | Verification |
 |------|--------|--------------|
 | Deno | official `deno` platform wheel on PyPI | PyPI's published SHA-256 |
-| FFmpeg + ffprobe | BtbN LGPL builds (Windows/Linux, x64/arm64) | release `checksums.sha256` |
+| FFmpeg + ffprobe (Windows, Linux; x64/ARM64) | [FFmpeg-Builds](https://github.com/FFmpeg-Builds/FFmpeg-Builds) LGPL static builds, newest stable `nX.Y` series in the release | release `checksums.sha256` |
+| FFmpeg + ffprobe (macOS; Apple Silicon/Intel) | [Martin Riedl's](https://ffmpeg.martin-riedl.de/) signed static release builds | `.sha256` published beside each zip |
 
 Archives are downloaded to a temp file (`core/net.py`: TLS always verified,
 size-capped, cancellable), hashed, then extracted by `core/archives.py`,
 which rejects absolute paths and `..` and skips links. Only the
-named executables are kept. On macOS the user is pointed to `brew install ffmpeg`.
+named executables are kept. The FFmpeg series isn't pinned: the newest stable series in the checksum list is chosen,
+so upstream retiring a series (as happened to 7.1) doesn't break installs. On Windows on ARM, Deno falls back to
+its x64 wheel, which Windows 11 runs under emulation. Deno publishes no Windows ARM64 build.
 
 ### Updating yt-dlp without reinstalling (`core/updater.py`, `bootstrap.py`)
 
@@ -141,29 +144,39 @@ Extractors break as sites change, so yt-dlp must be updatable on its own:
 
 ### Packaging
 
-`ryuk.spec` builds a PyInstaller **one-dir** bundle. It includes yt-dlp's
-metadata (so the updater can compare versions), `yt_dlp_ejs` data, the app
-icon, licences and `bin/` (filled by `scripts/fetch_binaries.py`). It leaves
-out unused Qt modules (Quick/QML/PDF). One-dir keeps PySide6 (LGPLv3) as
-replaceable shared libraries and starts faster than one-file.
+`ryuk.spec` builds a PyInstaller **one-dir** app: `dist/Ryuk/` on Windows and Linux, and `dist/Ryuk.app` on
+macOS, with binaries in `Contents/Frameworks`. It includes:
 
-* `scripts/build.py` fetches binaries, writes Windows version info, runs
-  PyInstaller and zips the portable build.
-* `installer/ryuk.iss` (Inno Setup) builds a per-user installer that needs
-  no admin rights.
-* `Ryuk --self-test` checks yt-dlp, the extractor count, the bundled tools and
-  that the main window builds. `--self-test-url URL` also downloads URL as
-  MKV + GIF and MP3.
+* yt-dlp's metadata, so the updater can compare versions;
+* the `yt_dlp_ejs` data;
+* the icons (`.ico`, `.icns`, `.png`) and the licences;
+* `bin/`, filled by `scripts/fetch_binaries.py` for the build machine's OS and CPU.
+
+It leaves out unused Qt modules (Quick/QML/PDF). One-dir keeps PySide6 (LGPLv3) as replaceable shared libraries
+and starts faster than one-file.
+
+`scripts/build.py` then wraps the app with each platform's own tools:
+
+| Target | Packages | How |
+|--------|----------|-----|
+| Windows x64 / ARM64 | `…-setup.exe`, `…-portable.zip` | `installer/ryuk.iss` (Inno Setup, per user, no admin). `/DAppArch=arm64` limits the installer to ARM64 Windows; the x64 installer also runs on Windows 11 on ARM. |
+| macOS arm64 / x64 | `.dmg` | ad-hoc `codesign` + `hdiutil` (drag to Applications) |
+| Linux x64 / arm64 | `.deb` | `/opt/ryuk` + `/usr/bin/ryuk` + desktop entry and icon; `Depends` lists the system libraries Qt's xcb plugin needs |
+| Linux x64 / arm64 | `.AppImage` | `appimagetool` over an AppDir with the same files |
+
+`Ryuk --self-test [--self-test-url URL] [--report FILE]` checks that a build works. `scripts/smoke_test.py` drives
+it with a locally served clip, so a package is only published after it has really downloaded a file.
 
 ### CI (`.github/workflows/`)
 
-* `ci.yml`: ruff, ruff format, mypy, then the full pytest suite (unit,
-  integration against a local media server, offscreen GUI) on Windows, macOS
-  and Linux, with Python 3.10 and 3.13.
-* `release.yml`: on a `v*` tag, builds on Windows and self-tests the frozen
-  `Ryuk.exe`, including a real download through the bundled FFmpeg. It then
-  builds the installer and attaches the installer and portable zip to a
-  draft GitHub Release.
+* `ci.yml` runs ruff, ruff format and mypy. Then it runs the full pytest suite (unit tests, integration tests
+  against a local media server, and offscreen GUI tests) on Linux x64/ARM64, Windows x64/ARM64 and macOS. A
+  `tool-downloads` job installs the real FFmpeg and Deno builds with Ryuk's own installer on all six OS/CPU
+  targets and runs them.
+* `release.yml` runs on a `v*` tag. It builds the six targets natively on matching runners (`windows-11-arm`,
+  `ubuntu-24.04-arm`, `macos-15-intel`, …). It smoke-tests the app folder and the installed package (silent Inno
+  Setup install, mounted DMG, `apt install` of the deb, the AppImage), then publishes everything with
+  `SHA256SUMS.txt` to a draft release.
 
 ### Licences
 

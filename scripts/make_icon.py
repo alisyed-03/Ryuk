@@ -1,6 +1,6 @@
 """Render the Ryuk app icon to PNG and a multi-resolution ICO.
 
-Usage: python scripts/make_icon.py   (writes src/ryuk/assets/ryuk.png / ryuk.ico)
+Usage: python scripts/make_icon.py   (writes src/ryuk/assets/ryuk.png / .ico / .icns)
 
 The ICO is assembled by hand (PNG-compressed entries, supported since
 Windows Vista) so no imaging library is required.
@@ -79,12 +79,34 @@ def write_ico(path: Path, images: list[tuple[int, bytes]]) -> None:
     path.write_bytes(header + entries + blobs)
 
 
+# PNG-backed ICNS element types: (type, pixel size).
+ICNS_TYPES = (
+    (b"icp4", 16),
+    (b"icp5", 32),
+    (b"icp6", 64),
+    (b"ic07", 128),
+    (b"ic08", 256),
+    (b"ic09", 512),
+    (b"ic10", 1024),
+)
+
+
+def write_icns(path: Path) -> None:
+    """Minimal Apple ICNS: a header followed by PNG-encoded elements."""
+    body = b""
+    for kind, size in ICNS_TYPES:
+        blob = png_bytes(render(size))
+        body += kind + struct.pack(">I", 8 + len(blob)) + blob
+    path.write_bytes(b"icns" + struct.pack(">I", 8 + len(body)) + body)
+
+
 def main() -> int:
     QGuiApplication(sys.argv)
     ASSETS.mkdir(parents=True, exist_ok=True)
     render(512).save(str(ASSETS / "ryuk.png"))
     write_ico(ASSETS / "ryuk.ico", [(n, png_bytes(render(n))) for n in SIZES])
-    print(f"Wrote {ASSETS / 'ryuk.png'} and {ASSETS / 'ryuk.ico'}")
+    write_icns(ASSETS / "ryuk.icns")
+    print(f"Wrote ryuk.png, ryuk.ico and ryuk.icns to {ASSETS}")
     return 0
 
 

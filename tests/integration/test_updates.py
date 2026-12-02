@@ -194,26 +194,78 @@ def test_install_ffmpeg_from_release(
     index, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, isolated_home: Path
 ) -> None:
     root, base = index
-    monkeypatch.setattr(sys, "platform", "linux")
-    monkeypatch.setattr(tools, "EXE", "")
-    asset = tools.ffmpeg_asset_name()
+    from ryuk.core import dependencies
+
+    monkeypatch.setattr(dependencies, "bundled_bin_dirs", lambda: [])  # ignore a dev's ./bin
+    exe = tools.EXE
+    plat = tools.ffmpeg_platform() if sys.platform != "darwin" else "linux64"
+    if sys.platform == "darwin":  # exercise the Linux code path with POSIX names
+        monkeypatch.setattr(sys, "platform", "linux")
+        monkeypatch.setattr(tools.platform, "machine", lambda: "x86_64")
+    ext = "zip" if plat.startswith("win") else "tar.xz"
+    asset = f"ffmpeg-n9.1-latest-{plat}-lgpl-9.1.{ext}"
+    older = f"ffmpeg-n8.1-latest-{plat}-lgpl-8.1.{ext}"
     archive = root / asset
-    with tarfile.open(archive, "w:xz") as tf:
-        for name in ("ffmpeg", "ffprobe", "README.txt"):
-            data = b"#!/bin/sh\necho ok\n"
-            info = tarfile.TarInfo(
-                f"{asset.split('.tar')[0]}/bin/{name}" if name != "README.txt" else name
-            )
-            info.size = len(data)
-            info.mode = 0o755
-            tf.addfile(info, io.BytesIO(data))
-    (root / "checksums.sha256").write_text(f"{_sha(archive)}  {asset}\n")
-    package = tools.ffmpeg_package(release_url=base)
+    members = {
+        f"ffmpeg-n9.1-latest-{plat}-lgpl-9.1/bin/ffmpeg{exe}": b"#!/bin/sh\necho ok\n",
+        f"ffmpeg-n9.1-latest-{plat}-lgpl-9.1/bin/ffprobe{exe}": b"#!/bin/sh\necho ok\n",
+        "README.txt": b"readme",
+    }
+    if ext == "zip":
+        with zipfile.ZipFile(archive, "w") as zf:
+            for name, data in members.items():
+                zf.writestr(name, data)
+    else:
+        with tarfile.open(archive, "w:xz") as tf:
+            for name, data in members.items():
+                info = tarfile.TarInfo(name)
+                info.size = len(data)
+                info.mode = 0o755
+                tf.addfile(info, io.BytesIO(data))
+    (root / "checksums.sha256").write_text(
+        f"{_sha(archive)}  {asset}\n{'0' * 64}  {older}\n{'1' * 64}  ffmpeg-master-latest-{plat}-lgpl.{ext}\n"
+    )
+    (package,) = tools.ffmpeg_packages(release_url=base)
+    assert package.version == "9.1"
     installed = tools.install_package(package)
-    assert sorted(p.name for p in installed) == ["ffmpeg", "ffprobe"]
+    assert sorted(p.name for p in installed) == [f"ffmpeg{exe}", f"ffprobe{exe}"]
     # The dependency scanner now finds the per-user copy first.
     report = detect_dependencies()
     assert report.ffmpeg.path is not None and report.ffmpeg.path.parent == installed[0].parent
+
+
+def test_install_ffmpeg_macos(
+    index, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, isolated_home: Path
+) -> None:
+    """macOS builds: one zip per binary behind a 'latest' redirect, plus .sha256 files."""
+    root, base = index
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(tools.platform, "machine", lambda: "arm64")
+    monkeypatch.setattr(tools, "EXE", "")
+    build = root / "download" / "macos" / "arm64" / "1795207104_9.1"
+    build.mkdir(parents=True)
+    for binary in ("ffmpeg", "ffprobe"):
+        archive = build / f"{binary}.zip"
+        with zipfile.ZipFile(archive, "w") as zf:
+            zf.writestr(binary, b"#!/bin/sh\necho ok\n")
+        (build / f"{binary}.zip.sha256").write_text(f"{_sha(archive)}  {binary}.zip\n")
+        redirect = root / "redirect" / "latest" / "macos" / "arm64" / "release"
+        redirect.mkdir(parents=True, exist_ok=True)
+        (redirect / f"{binary}.zip.redirect").write_text(
+            f"/download/macos/arm64/1795207104_9.1/{binary}.zip"
+        )
+    packages = tools.ffmpeg_packages(macos_url=f"{base}/redirect/latest")
+    assert [(p.name, p.version) for p in packages] == [("ffmpeg", "9.1"), ("ffprobe", "9.1")]
+    assert packages[0].url == f"{base}/download/macos/arm64/1795207104_9.1/ffmpeg.zip"
+    installed = [p for pkg in packages for p in tools.install_package(pkg, dest=tmp_path / "bin")]
+    assert sorted(p.name for p in installed) == ["ffmpeg", "ffprobe"]
+
+    # A tampered checksum is refused before anything is installed.
+    (build / "ffmpeg.zip.sha256").write_text("f" * 64)
+    (bad, _) = tools.ffmpeg_packages(macos_url=f"{base}/redirect/latest")
+    with pytest.raises(net.IntegrityError):
+        tools.install_package(bad, dest=tmp_path / "bin2")
+    assert not (tmp_path / "bin2" / "ffmpeg").exists()
 
 
 def test_ffmpeg_missing_checksum(index, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -221,7 +273,7 @@ def test_ffmpeg_missing_checksum(index, monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setattr(sys, "platform", "win32")
     (root / "checksums.sha256").write_text(f"{'a' * 64}  something-else.zip\n")
     with pytest.raises(tools.ToolInstallError):
-        tools.ffmpeg_package(release_url=base)
+        tools.ffmpeg_packages(release_url=base)
 
 
 @pytest.mark.skipif(

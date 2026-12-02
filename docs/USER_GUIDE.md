@@ -100,8 +100,8 @@ shows the versions in use:
   then used the next time Ryuk starts (Ryuk offers to restart). If an update ever fails to load, Ryuk automatically
   goes back to the version it was installed with.
 - **FFmpeg** and **Deno**: shows where each was found. If one is missing or broken, press **Install** (or **Reinstall**) to download a
-  checked copy into Ryuk's own folder. This needs no admin rights. On macOS, install FFmpeg with `brew install ffmpeg`
-  instead.
+  checked copy into Ryuk's own folder. This needs no admin rights and works on Windows, macOS and Linux, on both
+  Intel/AMD and ARM computers.
 
 ## Keyboard shortcuts
 
@@ -128,7 +128,7 @@ On macOS, use ⌘ instead of Ctrl.
 | *Sign-in required* / *members-only* | Set **Use sign-in from browser** to the browser where you're signed in, then try again. |
 | *Not available in your country* | The site blocks your region. A proxy you're allowed to use may help. |
 | *Couldn't reach the website* | Check your connection, proxy and firewall. |
-| *FFmpeg is missing* | Install it from Settings → Components (Windows/Linux) or with Homebrew (macOS). |
+| *FFmpeg is missing* | Install it from **Settings → Components**. |
 | A site that used to work fails | Update yt-dlp from Settings → Components. |
 
 Logs help with bug reports: **Settings → About → Open log folder**. Start Ryuk with `--debug` for more detail.

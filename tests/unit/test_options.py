@@ -80,5 +80,5 @@ def test_engine_merges_postprocessors(tmp_path: Path) -> None:
     assert [p["key"] for p in params["postprocessors"]] == ["FFmpegExtractAudio", "FFmpegMetadata"]
     assert params["ratelimit"] == 10240
     assert params["playlist_items"] == "1,2"
-    assert params["ffmpeg_location"] == "/x"
+    assert params["ffmpeg_location"] == str(Path("/x"))
     assert params["js_runtimes"] == {"deno": {"path": "/x/deno"}}

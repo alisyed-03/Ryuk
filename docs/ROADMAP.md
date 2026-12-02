@@ -37,6 +37,7 @@ Each phase must be working and tested before the next begins.
 - [x] PyInstaller one-dir spec, Inno Setup installer, portable zip, app icon
 - [x] Frozen-app self-test (`--self-test [--self-test-url URL]`)
 - [x] GitHub Actions: lint + tests on Windows/Linux/macOS, tagged release builds
+- [x] Installers for Windows x64/ARM64, macOS arm64/x64 (DMG) and Linux x64/arm64 (deb, AppImage)
 
 ## Phase 5 — Polish & release ✅
 - [x] UI polish pass, keyboard shortcuts (F1 list), drag-and-drop links, accessible names
@@ -46,6 +47,5 @@ Each phase must be working and tested before the next begins.
 
 ## Ideas after 1.0
 - Code-signed Windows builds (removes the SmartScreen warning)
-- macOS `.app`/DMG and Linux AppImage release jobs
 - Scheduled downloads and a "watch this channel" mode
 - Translations

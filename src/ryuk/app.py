@@ -51,6 +51,11 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
         metavar="URL",
         help="with --self-test: also download URL as MKV (+GIF) and MP3 into a temp folder",
     )
+    parser.add_argument(
+        "--report",
+        metavar="FILE",
+        help="with --self-test: also write the JSON report to FILE (windowed builds have no stdout)",
+    )
     # Qt may append its own arguments (e.g. -platform); ignore unknown ones.
     args, _unknown = parser.parse_known_args(argv)
     return args
@@ -93,7 +98,7 @@ def _self_test_download(url: str) -> dict[str, object]:
     return results
 
 
-def self_test(app: object, url: str | None = None) -> int:
+def self_test(app: object, url: str | None = None, report_path: str | None = None) -> int:
     """Smoke-test a packaged build: imports, extractors, binaries and the UI."""
     import yt_dlp
     from yt_dlp.extractor import gen_extractor_classes
@@ -108,13 +113,20 @@ def self_test(app: object, url: str | None = None) -> int:
     window = MainWindow(services)
     window.show()
     app.processEvents()  # type: ignore[attr-defined]
-    report = {
+    import platform
+
+    report: dict[str, object] = {
         "ryuk": __version__,
+        "platform": sys.platform,
+        "machine": platform.machine(),
+        "frozen": bool(getattr(sys, "frozen", False)),
         "yt_dlp": yt_dlp.version.__version__,
         "extractors": sum(1 for _ in gen_extractor_classes()),
         "ffmpeg": deps.ffmpeg.version,
         "ffprobe": deps.ffprobe.version,
         "deno": deps.deno.version,
+        "ffmpeg_path": str(deps.ffmpeg.path) if deps.ffmpeg.path else None,
+        "deno_path": str(deps.deno.path) if deps.deno.path else None,
         "window": window.windowTitle(),
     }
     window.close()
@@ -123,7 +135,14 @@ def self_test(app: object, url: str | None = None) -> int:
         downloads = _self_test_download(url)
         report["downloads"] = downloads
         ok = ok and all(d["ok"] for d in downloads.values())  # type: ignore[index]
-    print(json.dumps(report, indent=2))
+    report["ok"] = ok
+    text = json.dumps(report, indent=2)
+    if report_path:
+        from pathlib import Path
+
+        Path(report_path).write_text(text, encoding="utf-8")
+    if sys.stdout is not None:
+        print(text)
     return 0 if ok else 1
 
 
@@ -155,7 +174,7 @@ def main(argv: list[str] | None = None) -> int:
     app.setWindowIcon(QIcon(app_icon_path()))
 
     if args.self_test:
-        return self_test(app, args.self_test_url)
+        return self_test(app, args.self_test_url, args.report)
 
     services = AppServices.create()
     apply_theme(app, services.settings.settings.theme)

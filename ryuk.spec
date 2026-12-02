@@ -8,7 +8,10 @@ from pathlib import Path
 from PyInstaller.utils.hooks import collect_data_files, copy_metadata
 
 ROOT = Path(SPECPATH)
-ICON = ROOT / "src" / "ryuk" / "assets" / ("ryuk.ico" if sys.platform == "win32" else "ryuk.png")
+ASSETS = ROOT / "src" / "ryuk" / "assets"
+ICON = ASSETS / {"win32": "ryuk.ico", "darwin": "ryuk.icns"}.get(sys.platform, "ryuk.png")
+sys.path.insert(0, str(ROOT / "src"))
+from ryuk import __version__  # noqa: E402
 
 datas = []
 datas += collect_data_files("ryuk", includes=["assets/*"])
@@ -48,3 +51,24 @@ exe = EXE(
     upx=False,
 )
 coll = COLLECT(exe, a.binaries, a.datas, name="Ryuk", upx=False)
+
+if sys.platform == "darwin":
+    # dist/Ryuk.app: binaries live in Contents/Frameworks (sys._MEIPASS), so the
+    # bundled FFmpeg/Deno end up in Contents/Frameworks/bin.
+    app = BUNDLE(
+        coll,
+        name="Ryuk.app",
+        icon=str(ICON),
+        bundle_identifier="io.github.alisyed03.ryuk",
+        version=__version__,
+        info_plist={
+            "CFBundleName": "Ryuk",
+            "CFBundleDisplayName": "Ryuk",
+            "CFBundleShortVersionString": __version__,
+            "CFBundleVersion": __version__,
+            "LSMinimumSystemVersion": "14.0",  # PySide6 6.12 wheels require macOS 14
+            "NSHighResolutionCapable": True,
+            "NSHumanReadableCopyright": "MIT License",
+            "LSApplicationCategoryType": "public.app-category.utilities",
+        },
+    )

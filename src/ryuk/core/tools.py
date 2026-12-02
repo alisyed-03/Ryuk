@@ -6,16 +6,21 @@ download is verified with SHA-256 before anything is extracted:
 
 * **Deno** — the official ``deno`` wheels on PyPI (MIT), verified with PyPI's
   published digest.
-* **FFmpeg** — BtbN's LGPL builds on GitHub (Windows/Linux x64 & arm64),
-  verified against the release's ``checksums.sha256``. LGPL builds include
-  everything Ryuk uses (merging, MP3/Opus/AAC/FLAC encoding, GIF). On macOS
-  users are pointed to Homebrew; Ryuk then finds FFmpeg on the PATH.
+* **FFmpeg on Windows/Linux** (x64 and ARM64) — the FFmpeg-Builds project's
+  LGPL builds on GitHub, verified against the release's ``checksums.sha256``.
+  The newest stable ``nX.Y`` series listed there is chosen, so a series being
+  retired upstream doesn't break installs. LGPL builds include everything Ryuk
+  uses (merging, MP3/Opus/AAC/FLAC encoding, GIF).
+* **FFmpeg on macOS** (Apple Silicon and Intel) — Martin Riedl's signed static
+  release builds (separate ``ffmpeg.zip`` and ``ffprobe.zip``), verified
+  against the ``.sha256`` file published next to each download.
 """
 
 from __future__ import annotations
 
 import logging
 import platform
+import re
 import shutil
 import sys
 import tempfile
@@ -33,8 +38,9 @@ from ryuk.core.errors import RyukError
 log = logging.getLogger(__name__)
 
 EXE = ".exe" if sys.platform == "win32" else ""
-FFMPEG_RELEASE = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest"
-FFMPEG_SERIES = "n7.1"
+FFMPEG_RELEASE = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest"
+FFMPEG_MACOS = "https://ffmpeg.martin-riedl.de/redirect/latest"
+FFMPEG_BINARIES = ("ffmpeg", "ffprobe")
 
 
 class ToolInstallError(RyukError):
@@ -74,18 +80,33 @@ def deno_package(index_url: str = pypi.DEFAULT_INDEX) -> ToolPackage:
     )
 
 
-def ffmpeg_asset_name() -> str:
+def _arch_is_arm() -> bool:
+    return _arch() == "arm64"
+
+
+def ffmpeg_platform() -> str:
+    """Identify this OS/CPU for FFmpeg downloads, e.g. ``winarm64`` or ``macos-arm64``.
+
+    Raises :class:`UnsupportedPlatformError` where no verified build is known.
+    """
     if sys.platform == "win32":
-        os_name, ext = "win", "zip"
-    elif sys.platform.startswith("linux"):
-        os_name, ext = "linux", "tar.xz"
-    else:
-        raise UnsupportedPlatformError(
-            "Automatic FFmpeg installation isn't available on macOS. Install it with "
-            "Homebrew (brew install ffmpeg) and restart Ryuk."
-        )
-    major = FFMPEG_SERIES.lstrip("n")
-    return f"ffmpeg-{FFMPEG_SERIES}-latest-{os_name}{_arch()}-lgpl-{major}.{ext}"
+        return f"win{_arch()}"
+    if sys.platform.startswith("linux"):
+        return f"linux{_arch()}"
+    if sys.platform == "darwin":
+        return "macos-arm64" if _arch_is_arm() else "macos-amd64"
+    raise UnsupportedPlatformError(
+        "Automatic FFmpeg installation isn't available on this system. Install FFmpeg "
+        "with your package manager and restart Ryuk."
+    )
+
+
+def ffmpeg_supported() -> bool:
+    try:
+        ffmpeg_platform()
+    except UnsupportedPlatformError:
+        return False
+    return True
 
 
 def parse_checksums(text: str) -> dict[str, str]:
@@ -98,19 +119,68 @@ def parse_checksums(text: str) -> dict[str, str]:
     return sums
 
 
-def ffmpeg_package(release_url: str = FFMPEG_RELEASE) -> ToolPackage:
-    asset = ffmpeg_asset_name()
+def select_release_asset(sums: dict[str, str], plat: str) -> tuple[str, str]:
+    """Pick the newest stable LGPL static build for ``plat`` from a checksum list.
+
+    Returns ``(asset_name, version)``; e.g. ``ffmpeg-n9.1-latest-win64-lgpl-9.1.zip``.
+    """
+    ext = r"zip" if plat.startswith("win") else r"tar\.xz"
+    pattern = re.compile(rf"^ffmpeg-n(\d+(?:\.\d+)*)-latest-{re.escape(plat)}-lgpl-\1\.{ext}$")
+    candidates = [(m.group(1), name) for name in sums if (m := pattern.match(name))]
+    if not candidates:
+        raise ToolInstallError(detail=f"No LGPL FFmpeg build for {plat} in the release")
+    version, asset = max(candidates, key=lambda c: pypi.version_key(c[0]))
+    return asset, version
+
+
+def _release_packages(release_url: str, plat: str) -> list[ToolPackage]:
     sums = parse_checksums(net.get_text(f"{release_url}/checksums.sha256"))
-    sha = sums.get(asset)
-    if not sha:
-        raise ToolInstallError(detail=f"No checksum published for {asset}")
-    return ToolPackage(
-        name="ffmpeg",
-        version=FFMPEG_SERIES,
-        url=f"{release_url}/{asset}",
-        sha256=sha,
-        binaries=("ffmpeg", "ffprobe"),
-    )
+    asset, version = select_release_asset(sums, plat)
+    return [
+        ToolPackage(
+            name="ffmpeg",
+            version=version,
+            url=f"{release_url}/{asset}",
+            sha256=sums[asset],
+            binaries=FFMPEG_BINARIES,
+        )
+    ]
+
+
+_SHA_RE = re.compile(r"\b[0-9a-fA-F]{64}\b")
+_MACOS_VERSION_RE = re.compile(r"/\d+_([0-9][\w.]*)/[^/]+$")
+
+
+def _macos_packages(base_url: str, plat: str) -> list[ToolPackage]:
+    arch = plat.split("-", 1)[1]
+    packages = []
+    for binary in FFMPEG_BINARIES:
+        # Resolve "latest" once so the archive and its checksum belong to the same build.
+        url = net.resolve_url(f"{base_url}/macos/{arch}/release/{binary}.zip")
+        match = _SHA_RE.search(net.get_text(f"{url}.sha256"))
+        if not match:
+            raise ToolInstallError(detail=f"No checksum published for {url}")
+        version = _MACOS_VERSION_RE.search(url)
+        packages.append(
+            ToolPackage(
+                name=binary,
+                version=version.group(1) if version else "latest",
+                url=url,
+                sha256=match.group(0).lower(),
+                binaries=(binary,),
+            )
+        )
+    return packages
+
+
+def ffmpeg_packages(
+    release_url: str = FFMPEG_RELEASE, macos_url: str = FFMPEG_MACOS
+) -> list[ToolPackage]:
+    """The verified download(s) that provide ``ffmpeg`` and ``ffprobe`` here."""
+    plat = ffmpeg_platform()
+    if plat.startswith("macos-"):
+        return _macos_packages(macos_url, plat)
+    return _release_packages(release_url, plat)
 
 
 def _binary_filter(binaries: tuple[str, ...]) -> Callable[[str], str | None]:
@@ -168,15 +238,21 @@ def install_package(
     return installed
 
 
+def tool_packages(name: str) -> list[ToolPackage]:
+    if name == "deno":
+        return [deno_package()]
+    if name == "ffmpeg":
+        return ffmpeg_packages()
+    raise ValueError(f"Unknown tool: {name}")
+
+
 def install_tool(
     name: str,
     progress: net.DownloadProgressFn | None = None,
     cancel: threading.Event | None = None,
+    dest: Path | None = None,
 ) -> list[Path]:
-    if name == "deno":
-        package = deno_package()
-    elif name == "ffmpeg":
-        package = ffmpeg_package()
-    else:
-        raise ValueError(f"Unknown tool: {name}")
-    return install_package(package, progress=progress, cancel=cancel)
+    installed: list[Path] = []
+    for package in tool_packages(name):
+        installed += install_package(package, dest=dest, progress=progress, cancel=cancel)
+    return installed

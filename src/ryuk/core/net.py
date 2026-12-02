@@ -60,6 +60,14 @@ def _open(url: str, timeout: float) -> Any:
         raise NetworkError(detail=f"{url}: {exc}") from exc
 
 
+def resolve_url(url: str, timeout: float = 20.0) -> str:
+    """Follow redirects and return the final URL without downloading the body."""
+    with _open(url, timeout) as response:
+        final = str(response.geturl())
+    _check_url(final)
+    return final
+
+
 def get_json(url: str, timeout: float = 20.0, max_bytes: int = 10 * 1024 * 1024) -> Any:
     with _open(url, timeout) as response:
         data = response.read(max_bytes + 1)

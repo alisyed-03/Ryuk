@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Ryuk
+GenericName=Media Downloader
+Comment=Download video and audio from 1,700+ sites with yt-dlp
+Exec=ryuk %U
+Icon=ryuk
+Terminal=false
+Categories=AudioVideo;Network;Utility;
+Keywords=download;video;audio;youtube;yt-dlp;gif;
+StartupWMClass=Ryuk

@@ -39,7 +39,10 @@ def platform_wheel_tags() -> tuple[str, ...]:
     machine = platform.machine().lower()
     arm = machine in ("arm64", "aarch64")
     if sys.platform == "win32":
-        return ("win_arm64",) if arm else ("win_amd64",)
+        # Windows 11 on ARM runs x64 programs under emulation, so an x64 binary
+        # is an acceptable fallback when a project ships no native ARM64 build
+        # (Deno, for one).
+        return ("win_arm64", "win_amd64") if arm else ("win_amd64",)
     if sys.platform == "darwin":
         return ("macosx_11_0_arm64", "arm64") if arm else ("x86_64",)
     return ("manylinux_2_27_aarch64", "aarch64") if arm else ("manylinux_2_27_x86_64", "x86_64")

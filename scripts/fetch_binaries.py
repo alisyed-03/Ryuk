@@ -33,10 +33,11 @@ def main() -> int:
             print(f"  {pct * 10:3d}%  {done // 1_048_576} / {total // 1_048_576} MB", flush=True)
 
     for name in wanted:
-        package = tools.deno_package() if name == "deno" else tools.ffmpeg_package()
-        print(f"{package.name} {package.version}: {package.url}")
-        installed = tools.install_package(package, dest=args.dest, progress=progress)
-        print("\n  ->", ", ".join(str(p) for p in installed))
+        for package in tools.tool_packages(name):
+            print(f"{package.name} {package.version}: {package.url}")
+            last[0] = -1
+            installed = tools.install_package(package, dest=args.dest, progress=progress)
+            print("  ->", ", ".join(str(p) for p in installed))
     return 0
 
 
