@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from ryuk.core import dependencies
 from ryuk.core.dependencies import Dependency, DependencyReport
 from ryuk.core.engine import DownloadEngine
 from ryuk.core.errors import MediaUnavailableError, UnsupportedSiteError
@@ -204,19 +205,26 @@ def test_failed_download_returns_friendly_error(media_server: MediaServer, tmp_p
     assert events[-1].status is DownloadStatus.FAILED
 
 
-def test_ffmpeg_that_wont_start_is_reported(media_server: MediaServer, tmp_path: Path) -> None:
-    """A present but unrunnable FFmpeg (e.g. blocked by antivirus) gets a clear message."""
+def _broken_tools(tmp_path: Path) -> DependencyReport:
+    """FFmpeg/ffprobe files that exist but can't run (like ones blocked by antivirus)."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     suffix = ".exe" if sys.platform == "win32" else ""
-    broken = {}
+    tools = {}
     for name in ("ffmpeg", "ffprobe"):
         exe = bin_dir / f"{name}{suffix}"
         exe.write_text("not a program")
-        broken[name] = Dependency(name, exe)
-    deps = DependencyReport(
-        ffmpeg=broken["ffmpeg"], ffprobe=broken["ffprobe"], deno=Dependency("deno", None)
+        tools[name] = Dependency(name, exe)
+    return DependencyReport(
+        ffmpeg=tools["ffmpeg"], ffprobe=tools["ffprobe"], deno=Dependency("deno", None)
     )
+
+
+def test_ffmpeg_that_wont_start_is_reported(
+    media_server: MediaServer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    deps = _broken_tools(tmp_path)
+    monkeypatch.setattr(dependencies, "binary_candidates", lambda name: [deps.ffmpeg.path])
     out = tmp_path / "out"
     out.mkdir()
     result = DownloadEngine(dependencies=deps).download(
@@ -224,3 +232,18 @@ def test_ffmpeg_that_wont_start_is_reported(media_server: MediaServer, tmp_path:
     )
     assert result.status is DownloadStatus.FAILED
     assert result.error and "couldn't be started" in result.error
+
+
+def test_falls_back_to_an_ffmpeg_that_runs(
+    media_server: MediaServer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    deps = _broken_tools(tmp_path)
+    working = Path(shutil.which("ffmpeg") or "")
+    monkeypatch.setattr(dependencies, "binary_candidates", lambda name: [deps.ffmpeg.path, working])
+    out = tmp_path / "out"
+    out.mkdir()
+    result = DownloadEngine(dependencies=deps).download(
+        DownloadRequest(url=media_server.url("hls/master.m3u8"), destination=out)
+    )
+    assert result.status is DownloadStatus.COMPLETED, result.error
+    assert len(result.files) == 1

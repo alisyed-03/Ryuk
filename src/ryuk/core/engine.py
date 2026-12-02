@@ -16,18 +16,16 @@ from pathlib import Path
 from typing import Any
 
 import yt_dlp
-from yt_dlp.postprocessor.ffmpeg import FFmpegPostProcessor
 from yt_dlp.utils import DownloadCancelled
 
 from ryuk.core.dependencies import (
     DependencyReport,
     detect_dependencies,
-    start_error,
+    with_working_ffmpeg,
     ytdlp_dependency_params,
 )
 from ryuk.core.errors import (
     CancelledError,
-    FFmpegUnusableError,
     RyukError,
     translate_exception,
     translate_message,
@@ -229,9 +227,9 @@ class DownloadEngine:
         try:
             url = normalize_url(request.url)
             state.check_cancelled()
+            self._deps = with_working_ffmpeg(self.dependencies)
             params = self.build_params(request, state, logger)
             with yt_dlp.YoutubeDL(params) as ydl:
-                self._check_ffmpeg_runs(ydl)
                 retcode = ydl.download([url])
         except Exception as exc:
             err = translate_exception(exc)
@@ -271,20 +269,6 @@ class DownloadEngine:
             else None,
             extra={"notes": notes} if notes else {},
         )
-
-    def _check_ffmpeg_runs(self, ydl: yt_dlp.YoutubeDL) -> None:
-        """Fail clearly if FFmpeg exists but yt-dlp can't run it.
-
-        Otherwise yt-dlp reports "ffmpeg is not installed" midway through,
-        which is misleading when the file is right there.
-        """
-        deps = self.dependencies
-        if not deps.can_merge or FFmpegPostProcessor(ydl).available:
-            return
-        assert deps.ffmpeg.path is not None
-        reason = start_error(deps.ffmpeg.path) or "yt-dlp couldn't read its version"
-        log.warning("FFmpeg at %s can't be used: %s", deps.ffmpeg.path, reason)
-        raise FFmpegUnusableError.with_reason(reason)
 
     def _make_gifs(self, files: tuple[Path, ...], state: _JobState) -> tuple[list[Path], list[str]]:
         """Create GIFs for downloaded videos that are short enough.

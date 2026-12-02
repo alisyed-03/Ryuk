@@ -15,10 +15,11 @@ argument lists to :func:`subprocess.run` without a shell.
 from __future__ import annotations
 
 import logging
+import os
 import shutil
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 
@@ -70,15 +71,26 @@ def bundled_bin_dirs() -> list[Path]:
     return dirs
 
 
-def find_binary(name: str, extra_dirs: list[Path] | None = None) -> Path | None:
-    """Return the first matching executable for ``name`` or ``None``."""
-    candidates = [*(extra_dirs or []), *bundled_bin_dirs(), tools_dir()]
-    for directory in candidates:
+def binary_candidates(name: str, extra_dirs: list[Path] | None = None) -> list[Path]:
+    """Every executable for ``name``, in search order, without duplicates."""
+    found: list[Path] = []
+    for directory in [*(extra_dirs or []), *bundled_bin_dirs(), tools_dir()]:
         exe = directory / f"{name}{_EXE_SUFFIX}"
         if exe.is_file():
-            return exe
-    found = shutil.which(name)
-    return Path(found) if found else None
+            found.append(exe)
+    on_path = shutil.which(name)
+    if on_path:
+        found.append(Path(on_path))
+    unique: dict[str, Path] = {}
+    for exe in found:
+        unique.setdefault(os.path.normcase(str(exe.resolve())), exe)
+    return list(unique.values())
+
+
+def find_binary(name: str, extra_dirs: list[Path] | None = None) -> Path | None:
+    """Return the first matching executable for ``name`` or ``None``."""
+    candidates = binary_candidates(name, extra_dirs)
+    return candidates[0] if candidates else None
 
 
 def _probe_version(exe: Path, args: list[str]) -> str | None:
@@ -155,3 +167,44 @@ def ytdlp_dependency_params(report: DependencyReport | None = None) -> dict[str,
     if report.deno.path:
         params["js_runtimes"] = {"deno": {"path": str(report.deno.path)}}
     return params
+
+
+def ytdlp_can_run_ffmpeg(ffmpeg: Path) -> bool:
+    """Whether yt-dlp itself can start the FFmpeg at ``ffmpeg``.
+
+    yt-dlp runs FFmpeg its own way; a file that exists may still be refused
+    by the OS (antivirus, application control) or crash on start.
+    """
+    from yt_dlp import YoutubeDL  # imported late: the yt-dlp overlay must be active first
+    from yt_dlp.postprocessor.ffmpeg import FFmpegPostProcessor
+
+    params = {"ffmpeg_location": str(ffmpeg.parent), "quiet": True, "no_warnings": True}
+    with YoutubeDL(params) as ydl:
+        return bool(FFmpegPostProcessor(ydl).available)
+
+
+def with_working_ffmpeg(report: DependencyReport) -> DependencyReport:
+    """Return ``report`` with an FFmpeg that yt-dlp can run.
+
+    Falls back to the next FFmpeg found (Ryuk's tools folder, then PATH) when
+    the first one won't start. Raises :class:`FFmpegUnusableError` with the
+    reason when none of them do.
+    """
+    first = report.ffmpeg.path
+    if first is None or ytdlp_can_run_ffmpeg(first):
+        return report
+    reason = start_error(first) or "yt-dlp couldn't read its version"
+    log.warning("FFmpeg at %s can't be used: %s", first, reason)
+    for candidate in binary_candidates("ffmpeg"):
+        if candidate == first or not ytdlp_can_run_ffmpeg(candidate):
+            continue
+        probe = candidate.with_name(f"ffprobe{_EXE_SUFFIX}")
+        log.info("Using FFmpeg at %s instead", candidate)
+        return replace(
+            report,
+            ffmpeg=Dependency("ffmpeg", candidate),
+            ffprobe=Dependency("ffprobe", probe) if probe.is_file() else report.ffprobe,
+        )
+    from ryuk.core.errors import FFmpegUnusableError
+
+    raise FFmpegUnusableError.with_reason(reason)

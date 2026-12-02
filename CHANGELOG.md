@@ -7,6 +7,7 @@ All notable changes to Ryuk are documented here. The format follows
 ## [1.0.1] — 2026-12-02
 
 ### Fixed
+- When the bundled FFmpeg can't be started, Ryuk falls back to another FFmpeg that works: one installed from the Components page, or one on the system PATH.
 - When FFmpeg is installed but can't be started (for example because security software blocks it), downloads now say so and give the reason. Before, they wrongly said FFmpeg was missing.
 - Other FFmpeg failures are no longer reported as "FFmpeg is missing".
 
