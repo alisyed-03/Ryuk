@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import Qt, QTime, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices, QGuiApplication, QPixmap
 from PySide6.QtWidgets import (
     QBoxLayout,
@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSizePolicy,
+    QTimeEdit,
     QVBoxLayout,
     QWidget,
 )
@@ -76,6 +77,21 @@ def _chip(text: str) -> QLabel:
     return chip
 
 
+_GIF_TOOLTIP = (
+    "Creates an animated GIF on your computer with FFmpeg once the download finishes.\n"
+    f"Videos up to {int(MAX_GIF_DURATION)} seconds are converted whole; for longer videos "
+    "you choose which part to use."
+)
+
+
+def _qtime(seconds: float) -> QTime:
+    return QTime(0, 0).addSecs(int(seconds))
+
+
+def _seconds(time: QTime) -> float:
+    return float(QTime(0, 0).secsTo(time))
+
+
 class HomePage(QWidget):
     queued = Signal(int)  # number of jobs added
     show_downloads = Signal()
@@ -87,6 +103,7 @@ class HomePage(QWidget):
         self.services = services
         self.thumbnails = thumbnails
         self._media: MediaInfo | None = None
+        self._gif_length = MAX_GIF_DURATION  # length of the chosen GIF clip
         self._inspect_token = 0
         self._inspecting: dict[int, InspectWorker] = {}
         self._selected_entries: list[int] | None = None
@@ -262,11 +279,8 @@ class HomePage(QWidget):
 
         checks = QHBoxLayout()
         checks.setSpacing(20)
-        self.gif_check = QCheckBox(f"Also create a GIF (≤ {int(MAX_GIF_DURATION)} s videos)")
-        self.gif_check.setToolTip(
-            "Creates an animated GIF on your computer with FFmpeg once the download finishes.\n"
-            f"Only videos {int(MAX_GIF_DURATION)} seconds or shorter are converted."
-        )
+        self.gif_check = QCheckBox("Also create a GIF")
+        self.gif_check.setToolTip(_GIF_TOOLTIP)
         self.gif_check.toggled.connect(self._on_option_changed)
         self.embed_subs_check = QCheckBox("Embed subtitles in video")
         self.embed_subs_check.toggled.connect(self._on_option_changed)
@@ -274,6 +288,30 @@ class HomePage(QWidget):
         checks.addWidget(self.embed_subs_check)
         checks.addStretch(1)
         oc.addLayout(checks)
+
+        # Shown for videos longer than the GIF limit: which part becomes the GIF.
+        self.gif_clip_row = QWidget()
+        clip_row = QHBoxLayout(self.gif_clip_row)
+        clip_row.setContentsMargins(0, 0, 0, 0)
+        clip_row.setSpacing(8)
+        self.gif_start_edit = QTimeEdit()
+        self.gif_start_edit.setAccessibleName("GIF start time")
+        self.gif_end_edit = QTimeEdit()
+        self.gif_end_edit.setAccessibleName("GIF end time")
+        for edit in (self.gif_start_edit, self.gif_end_edit):
+            edit.setDisplayFormat("mm:ss")
+            edit.setCurrentSection(QTimeEdit.Section.SecondSection)
+        self.gif_start_edit.timeChanged.connect(self._on_gif_start_changed)
+        self.gif_end_edit.timeChanged.connect(self._on_gif_end_changed)
+        self.gif_clip_hint = label("", "muted")
+        clip_row.addWidget(label("GIF from", "muted"))
+        clip_row.addWidget(self.gif_start_edit)
+        clip_row.addWidget(label("to", "muted"))
+        clip_row.addWidget(self.gif_end_edit)
+        clip_row.addWidget(self.gif_clip_hint)
+        clip_row.addStretch(1)
+        self.gif_clip_row.hide()
+        oc.addWidget(self.gif_clip_row)
 
         oc.addWidget(label("Save to", "muted"))
         dest_row = QHBoxLayout()
@@ -441,7 +479,70 @@ class HomePage(QWidget):
             return False
         if self._media is None or self._media.is_playlist or self._media.duration is None:
             return True  # unknown length: checked after the download
-        return is_gif_eligible(self._media.duration)
+        return True  # short videos are converted whole; longer ones need a clip
+
+    def gif_needs_clip(self) -> bool:
+        """True when the video is longer than a GIF may be, so a part must be chosen."""
+        m = self._media
+        return bool(
+            m is not None
+            and not m.is_playlist
+            and m.duration is not None
+            and not is_gif_eligible(m.duration)
+        )
+
+    # -------------------------------------------------------------- GIF clip
+    def gif_clip(self) -> tuple[float, float]:
+        return (_seconds(self.gif_start_edit.time()), _seconds(self.gif_end_edit.time()))
+
+    def set_gif_clip(self, start: float, end: float) -> None:
+        self.gif_start_edit.setTime(_qtime(start))
+        self.gif_end_edit.setTime(_qtime(end))
+
+    def _reset_gif_clip(self) -> None:
+        duration = int(self._duration()) if self.gif_needs_clip() else 0
+        fmt = "H:mm:ss" if duration >= 3600 else "mm:ss"
+        for edit in (self.gif_start_edit, self.gif_end_edit):
+            edit.blockSignals(True)
+            edit.setDisplayFormat(fmt)
+            edit.setTimeRange(QTime(0, 0), _qtime(max(duration, 1)))
+        self.gif_start_edit.setMaximumTime(_qtime(max(duration - 1, 0)))
+        self.gif_end_edit.setMinimumTime(_qtime(1))
+        self.gif_start_edit.setTime(QTime(0, 0))
+        self.gif_end_edit.setTime(_qtime(min(int(MAX_GIF_DURATION), max(duration, 1))))
+        for edit in (self.gif_start_edit, self.gif_end_edit):
+            edit.blockSignals(False)
+        self._update_gif_hint()
+
+    @Slot()
+    def _on_gif_start_changed(self) -> None:
+        # Slide the clip: keep its length, stopping at the end of the video.
+        start, _end = self.gif_clip()
+        self._set_edit(self.gif_end_edit, min(start + self._gif_length, self._duration()))
+        self._update_gif_hint()
+
+    @Slot()
+    def _on_gif_end_changed(self) -> None:
+        start, end = self.gif_clip()
+        if end - start > MAX_GIF_DURATION:
+            self._set_edit(self.gif_start_edit, end - MAX_GIF_DURATION)
+        elif end <= start:
+            self._set_edit(self.gif_start_edit, max(end - 1, 0))
+        self._update_gif_hint()
+
+    def _duration(self) -> float:
+        return float(self._media.duration or 0) if self._media else 0.0
+
+    @staticmethod
+    def _set_edit(edit: QTimeEdit, seconds: float) -> None:
+        edit.blockSignals(True)
+        edit.setTime(_qtime(seconds))
+        edit.blockSignals(False)
+
+    def _update_gif_hint(self) -> None:
+        start, end = self.gif_clip()
+        self._gif_length = end - start
+        self.gif_clip_hint.setText(f"{int(end - start)} s GIF (up to {int(MAX_GIF_DURATION)} s)")
 
     def _update_controls(self) -> None:
         has_url = bool(self.url_edit.text().strip())
@@ -461,8 +562,16 @@ class HomePage(QWidget):
         self.gif_check.setEnabled(gif_ok)
         if not self.services.deps.ffmpeg.available:
             self.gif_check.setToolTip("Requires FFmpeg (see Settings → Components).")
-        elif self._media and self._media.duration and not is_gif_eligible(self._media.duration):
-            self.gif_check.setToolTip(f"This video is longer than {int(MAX_GIF_DURATION)} seconds.")
+        elif self.gif_needs_clip():
+            self.gif_check.setToolTip(
+                f"This video is longer than {int(MAX_GIF_DURATION)} seconds: "
+                "choose which part becomes the GIF."
+            )
+        else:
+            self.gif_check.setToolTip(_GIF_TOOLTIP)
+        self.gif_clip_row.setVisible(
+            gif_ok and self.gif_needs_clip() and self.gif_check.isChecked()
+        )
         self.open_folder_button.setEnabled(bool(self.dest_edit.text().strip()))
 
     # ================================================================= slots
@@ -647,6 +756,7 @@ class HomePage(QWidget):
                 self.kind_combo.setCurrentIndex(self.kind_combo.findData(MediaKind.AUDIO.value))
             self.media_card.show()
             fade_in(self.media_card)
+        self._reset_gif_clip()
         self._populate_quality_combo()
         self._populate_subs_combo()
 
@@ -681,6 +791,7 @@ class HomePage(QWidget):
         quality = self.quality_combo.currentData()
         s = self.services.settings.settings
         lang = self.subs_combo.currentData() if self.subs_combo.isEnabled() else ""
+        make_gif = self.gif_check.isEnabled() and self.gif_check.isChecked()
         return DownloadRequest(
             url=url,
             destination=destination,
@@ -692,7 +803,8 @@ class HomePage(QWidget):
             is_playlist=bool(self._media and self._media.is_playlist and self._media.url == url),
             subtitles=(lang,) if lang else (),
             embed_subtitles=self.embed_subs_check.isChecked(),
-            make_gif=self.gif_check.isEnabled() and self.gif_check.isChecked(),
+            make_gif=make_gif,
+            gif_clip=self.gif_clip() if make_gif and self.gif_needs_clip() else None,
         )
 
     def plan_jobs(self, request: DownloadRequest) -> list[PlannedJob]:
@@ -731,6 +843,8 @@ class HomePage(QWidget):
         self.error_banner.hide()
         self.queued.emit(n)
         log.info("Queued %d job(s) for %s", n, request.url)
+        # Take the user to their downloads, so it's clear the click worked.
+        self.show_downloads.emit()
 
     # ================================================================ theme
     def refresh_theme(self) -> None:

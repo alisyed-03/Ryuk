@@ -7,10 +7,12 @@ import pytest
 from ryuk.core.errors import MissingDependencyError
 from ryuk.core.gif import (
     MAX_GIF_DURATION,
+    GifClipError,
     GifError,
     GifOptions,
     GifTooLongError,
     build_gif_command,
+    check_clip,
     create_gif,
     is_gif_eligible,
     unique_gif_path,
@@ -83,3 +85,25 @@ def test_unknown_duration(tmp_path: Path) -> None:
     video.touch()
     with pytest.raises(GifError):
         create_gif(video, ffmpeg=Path("/nonexistent/ffmpeg"), ffprobe=None)
+
+
+def test_clip_seeks_before_input(tmp_path: Path) -> None:
+    cmd = build_gif_command(
+        Path("/usr/bin/ffmpeg"), tmp_path / "v.mp4", tmp_path / "o.gif", GifOptions(), (12.5, 20.0)
+    )
+    i = cmd.index("-i")
+    assert cmd[cmd.index("-ss") + 1] == "12.500" and cmd.index("-ss") < i
+    assert cmd[cmd.index("-t") + 1] == "7.500" and cmd.index("-t") < i
+    assert "-ss" not in build_gif_command(
+        Path("/usr/bin/ffmpeg"), tmp_path / "v.mp4", tmp_path / "o.gif", GifOptions()
+    )
+
+
+def test_check_clip() -> None:
+    assert check_clip((5, 15)) == (5, 15)
+    assert check_clip((55, 65), duration=60) == (55, 60)  # trimmed to the end
+    for bad in [(5, 5), (8, 3), (-1, 4), (0, 10.5)]:
+        with pytest.raises(GifClipError):
+            check_clip(bad)
+    with pytest.raises(GifClipError):
+        check_clip((60, 65), duration=60)

@@ -19,7 +19,7 @@
 - Paste (or drag in) a link. Ryuk detects the site and shows the title, channel, length, thumbnail and available resolutions.
 - Video as **MP4, MKV or WebM** from 360p up to **4K**, or the best available.
 - Audio as **MP3, M4A, Opus, WAV or FLAC**, or the original stream without re-encoding.
-- **GIF maker:** videos of 10 seconds or less can also be turned into a high-quality GIF on your computer with FFmpeg.
+- **GIF maker:** turn a video, or up to 10 seconds of a longer one, into a high-quality GIF on your computer with FFmpeg.
 - **Playlists and channels:** pick exactly which items to download; files are numbered in their own folder.
 - **Subtitles:** pick a language and embed it in the video or save it alongside.
 - Embedded metadata and optional cover art.
@@ -64,8 +64,13 @@ package includes FFmpeg and Deno, so there is nothing else to install.
 **First launch of an unsigned app.** The builds aren't code-signed yet:
 
 - **Windows:** SmartScreen may warn. Choose **More info → Run anyway**.
-- **macOS:** right-click Ryuk in Applications and choose **Open**, then **Open** again, or allow it under
-  **System Settings → Privacy & Security**.
+- **macOS:** open Ryuk once. When macOS says it can't verify the developer, click **Done**, then go to
+  **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to Ryuk, and confirm. On
+  macOS 14 you can instead right-click Ryuk in Applications and choose **Open**. If macOS still refuses, run
+  `xattr -dr com.apple.quarantine /Applications/Ryuk.app` in Terminal.
+- **Linux:** install the `.deb` (`sudo apt install ./ryuk_*.deb`), or make the AppImage executable
+  (`chmod +x Ryuk-*.AppImage`) and run it. If the AppImage complains about FUSE, run it with
+  `--appimage-extract-and-run` (or install the `fuse` package).
 
 **Requirements:**
 

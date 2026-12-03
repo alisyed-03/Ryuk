@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import dataclasses
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QThreadPool
+from PySide6.QtCore import QThreadPool, QTime
 from PySide6.QtGui import QGuiApplication
 
 from ryuk.config.settings import SettingsStore
@@ -107,7 +108,8 @@ def test_full_download_with_gif_and_history(
     assert home.gif_check.isEnabled()
     home.gif_check.setChecked(True)
     home.start_download()
-    assert home.queued_label.isVisible()
+    assert home.queued_label.isVisibleTo(home)
+    assert window.stack.currentIndex() == DOWNLOADS  # the click visibly did something
     _wait_jobs_done(qtbot, window)
 
     assert _files(tmp_path) == ["clip [clip].gif", "clip [clip].mkv"]
@@ -122,6 +124,44 @@ def test_full_download_with_gif_and_history(
     assert len(entries) == 1 and entries[0].title == "clip"
     window.show_page(HISTORY)
     assert len(window.history.rows) == 1
+
+
+@requires_ffmpeg
+def test_gif_clip_for_long_video(
+    window: MainWindow, qtbot, media_server: MediaServer, tmp_path: Path
+) -> None:
+    home = window.home
+    _fetch(qtbot, window, media_server.url("long.mp4"))
+    # Direct files report no length; sites like YouTube do. Give it the real one.
+    assert home._media is not None
+    home._set_media(dataclasses.replace(home._media, duration=12.0))
+    home._update_controls()
+    assert home.gif_needs_clip()  # 12 s video, over the 10 s limit
+    assert home.gif_check.isEnabled()
+    home.gif_check.setChecked(False)
+    assert not home.gif_clip_row.isVisibleTo(home)
+    home.gif_check.setChecked(True)
+    assert home.gif_clip_row.isVisibleTo(home)
+    assert home.gif_clip() == (0.0, 10.0)
+
+    home.gif_start_edit.setTime(QTime(0, 0, 5))  # end follows, capped at the video's end
+    assert home.gif_clip() == (5.0, 12.0)
+    home.gif_end_edit.setTime(QTime(0, 0, 3))  # end before start: start moves back
+    assert home.gif_clip() == (2.0, 3.0)
+    home.set_gif_clip(1, 11)
+    assert "10 s GIF" in home.gif_clip_hint.text()
+
+    home.gif_check.setChecked(False)
+    assert home.build_request().gif_clip is None
+    home.gif_check.setChecked(True)
+    request = home.build_request()
+    assert request.make_gif and request.gif_clip == (1.0, 11.0)
+
+    home.start_download()
+    _wait_jobs_done(qtbot, window)
+    (job,) = window.services.queue.jobs()
+    assert job.status is DownloadStatus.COMPLETED
+    assert _files(tmp_path) == ["long [long].gif", "long [long].mp4"]
 
 
 @requires_ffmpeg

@@ -41,9 +41,13 @@ Windows app. Without it, Ryuk can only download files that already contain both,
 
 ## Making a GIF
 
-For videos that are **10 seconds or shorter**, tick **Also create a GIF**. After the download Ryuk turns the video into
-a GIF next to it, on your computer with FFmpeg. Nothing is uploaded. The GIF is optimised for size (15 fps, up to
-480 px wide) with a colour palette made for that clip. The option is greyed out for longer videos.
+Tick **Also create a GIF**. After the download Ryuk turns the video into a GIF next to it, on your computer with
+FFmpeg. Nothing is uploaded. The GIF is optimised for size (15 fps, up to 480 px wide) with a colour palette made for
+that clip.
+
+GIFs are at most **10 seconds** long. Videos that short are converted whole. For a longer video, a **GIF from … to …**
+row appears: pick the start and end time of the part you want. Changing the start keeps the clip's length; the
+clip can't be longer than 10 seconds, and Ryuk adjusts the other time if you go over.
 
 ## Playlists and channels
 
@@ -129,6 +133,9 @@ On macOS, use ⌘ instead of Ctrl.
 | *Not available in your country* | The site blocks your region. A proxy you're allowed to use may help. |
 | *Couldn't reach the website* | Check your connection, proxy and firewall. |
 | *FFmpeg is missing* | Install it from **Settings → Components**. |
+| *FFmpeg is installed but couldn't be started* | Security software is usually blocking it. On Windows, check **Windows Security → Protection history** and allow `ffmpeg.exe`. On macOS, run `xattr -dr com.apple.quarantine /Applications/Ryuk.app` in Terminal. Ryuk also tries an FFmpeg installed from **Settings → Components**. |
+| macOS: *Ryuk can't be opened* | Click **Done**, then **System Settings → Privacy & Security → Open Anyway**. |
+| Linux: the AppImage won't start | Run it with `--appimage-extract-and-run`, install the `fuse` package, or use the `.deb`. |
 | A site that used to work fails | Update yt-dlp from Settings → Components. |
 
 Logs help with bug reports: **Settings → About → Open log folder**. Start Ryuk with `--debug` for more detail.
