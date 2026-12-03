@@ -1,7 +1,8 @@
 """Create animated GIFs locally from short downloaded videos using FFmpeg.
 
-Only clips of :data:`MAX_GIF_DURATION` seconds or less are converted; longer
-GIFs get very large and are rarely what users want. Everything runs on the
+GIFs are at most :data:`MAX_GIF_DURATION` seconds long; longer GIFs get very
+large and are rarely what users want. Short videos are converted whole; for
+longer ones the caller picks a clip (start and end time) to convert. Everything runs on the
 user's machine. FFmpeg is called with an argument list (never a shell), and
 the output is written to a temporary name first, so a cancelled or failed
 conversion never leaves a half-written ``.gif`` behind.
@@ -33,7 +34,14 @@ class GifError(RyukError):
 
 
 class GifTooLongError(GifError):
-    user_message = f"GIFs can only be made from videos {int(MAX_GIF_DURATION)} seconds or shorter."
+    user_message = (
+        f"This video is longer than {int(MAX_GIF_DURATION)} seconds. "
+        "Choose a part of it to turn into a GIF."
+    )
+
+
+class GifClipError(GifError):
+    user_message = f"The GIF clip must be between 1 and {int(MAX_GIF_DURATION)} seconds long."
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +59,22 @@ class GifOptions:
 def is_gif_eligible(duration: float | None) -> bool:
     """True when ``duration`` is known and within the GIF limit."""
     return duration is not None and 0 < duration <= MAX_GIF_DURATION
+
+
+def check_clip(clip: tuple[float, float], duration: float | None = None) -> tuple[float, float]:
+    """Validate a ``(start, end)`` clip and trim it to the video's ``duration``."""
+    start, end = clip
+    if duration is not None:
+        if start >= duration:
+            raise GifClipError(
+                "The GIF start time is after the end of the video.",
+                detail=f"start={start:.2f}s duration={duration:.2f}s",
+            )
+        end = min(end, duration)
+    length = end - start
+    if start < 0 or length <= 0 or length > MAX_GIF_DURATION + 1e-6:
+        raise GifClipError(detail=f"clip={start:.2f}-{end:.2f}s")
+    return start, end
 
 
 def probe_duration(ffprobe: Path, video: Path) -> float | None:
@@ -89,7 +113,13 @@ def unique_gif_path(video: Path) -> Path:
     return candidate
 
 
-def build_gif_command(ffmpeg: Path, source: Path, target: Path, options: GifOptions) -> list[str]:
+def build_gif_command(
+    ffmpeg: Path,
+    source: Path,
+    target: Path,
+    options: GifOptions,
+    clip: tuple[float, float] | None = None,
+) -> list[str]:
     vf = (
         f"fps={options.fps},"
         f"scale='min({options.max_width},iw)':-1:flags=lanczos,"
@@ -103,6 +133,8 @@ def build_gif_command(ffmpeg: Path, source: Path, target: Path, options: GifOpti
         "error",
         "-nostdin",
         "-y",
+        # Seeking before -i is fast and frame-accurate when re-encoding.
+        *(["-ss", f"{clip[0]:.3f}", "-t", f"{clip[1] - clip[0]:.3f}"] if clip else []),
         # Absolute paths can never be mistaken for FFmpeg options (e.g. "-name.mp4").
         "-i",
         str(source.resolve()),
@@ -123,13 +155,17 @@ def create_gif(
     ffprobe: Path | None = None,
     options: GifOptions | None = None,
     duration: float | None = None,
+    clip: tuple[float, float] | None = None,
     cancel_event: threading.Event | None = None,
     timeout: float = 300.0,
 ) -> Path:
     """Convert ``source`` into a GIF next to it and return the GIF's path.
 
     ``duration`` may be supplied if already known; otherwise it is probed with
-    ffprobe. Raises :class:`GifTooLongError`, :class:`MissingDependencyError`,
+    ffprobe. Without ``clip`` the whole video is converted, which must be
+    :data:`MAX_GIF_DURATION` seconds or shorter. With ``clip=(start, end)``
+    only that part is converted. Raises :class:`GifTooLongError`,
+    :class:`GifClipError`, :class:`MissingDependencyError`,
     :class:`CancelledError` or :class:`GifError`.
     """
     if ffmpeg is None:
@@ -139,15 +175,17 @@ def create_gif(
 
     if duration is None and ffprobe is not None:
         duration = probe_duration(ffprobe, source)
-    if duration is None:
+    if clip is not None:
+        clip = check_clip(clip, duration)
+    elif duration is None:
         raise GifError("Couldn't determine the video's length, so no GIF was made.")
-    if not is_gif_eligible(duration):
+    elif not is_gif_eligible(duration):
         raise GifTooLongError(detail=f"duration={duration:.2f}s")
 
     options = options or GifOptions()
     target = unique_gif_path(source)
     tmp = target.with_name(f".{target.stem}.ryuk-tmp.gif")
-    cmd = build_gif_command(ffmpeg, source, tmp, options)
+    cmd = build_gif_command(ffmpeg, source, tmp, options, clip)
     log.info("Creating GIF: %s", target)
 
     try:

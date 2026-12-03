@@ -4,6 +4,14 @@ All notable changes to Ryuk are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.0.2] — 2026-12-03
+
+### Added
+- GIFs from longer videos: when a video is over 10 seconds, choose the start and end time of the part (up to 10 seconds) to turn into a GIF.
+
+### Changed
+- Clicking **Download** now switches to the Downloads page, so it's clear the download started.
+
 ## [1.0.1] — 2026-12-02
 
 ### Fixed

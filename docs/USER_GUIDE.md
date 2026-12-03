@@ -41,9 +41,13 @@ Windows app. Without it, Ryuk can only download files that already contain both,
 
 ## Making a GIF
 
-For videos that are **10 seconds or shorter**, tick **Also create a GIF**. After the download Ryuk turns the video into
-a GIF next to it, on your computer with FFmpeg. Nothing is uploaded. The GIF is optimised for size (15 fps, up to
-480 px wide) with a colour palette made for that clip. The option is greyed out for longer videos.
+Tick **Also create a GIF**. After the download Ryuk turns the video into a GIF next to it, on your computer with
+FFmpeg. Nothing is uploaded. The GIF is optimised for size (15 fps, up to 480 px wide) with a colour palette made for
+that clip.
+
+GIFs are at most **10 seconds** long. Videos that short are converted whole. For a longer video, a **GIF from … to …**
+row appears: pick the start and end time of the part you want. Changing the start keeps the clip's length; the
+clip can't be longer than 10 seconds, and Ryuk adjusts the other time if you go over.
 
 ## Playlists and channels
 

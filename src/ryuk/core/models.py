@@ -136,6 +136,8 @@ class DownloadRequest:
     embed_subtitles: bool = True
     filename_template: str | None = None
     make_gif: bool = False  # also create a GIF if the video is short enough
+    # (start, end) in seconds: the part of a longer video to turn into the GIF.
+    gif_clip: tuple[float, float] | None = None
 
 
 @dataclass(frozen=True, slots=True)

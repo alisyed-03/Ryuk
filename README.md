@@ -19,7 +19,7 @@
 - Paste (or drag in) a link. Ryuk detects the site and shows the title, channel, length, thumbnail and available resolutions.
 - Video as **MP4, MKV or WebM** from 360p up to **4K**, or the best available.
 - Audio as **MP3, M4A, Opus, WAV or FLAC**, or the original stream without re-encoding.
-- **GIF maker:** videos of 10 seconds or less can also be turned into a high-quality GIF on your computer with FFmpeg.
+- **GIF maker:** turn a video, or up to 10 seconds of a longer one, into a high-quality GIF on your computer with FFmpeg.
 - **Playlists and channels:** pick exactly which items to download; files are numbered in their own folder.
 - **Subtitles:** pick a language and embed it in the video or save it alongside.
 - Embedded metadata and optional cover art.

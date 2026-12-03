@@ -250,7 +250,7 @@ class DownloadEngine:
         notes: list[str] = []
         if request.make_gif and request.kind is MediaKind.VIDEO:
             try:
-                gifs, gif_notes = self._make_gifs(files, state)
+                gifs, gif_notes = self._make_gifs(files, state, request.gif_clip)
             except CancelledError:
                 log.info("GIF creation cancelled: %s", request.url)
                 return self._finish(state, DownloadStatus.CANCELLED, CancelledError())
@@ -270,7 +270,12 @@ class DownloadEngine:
             extra={"notes": notes} if notes else {},
         )
 
-    def _make_gifs(self, files: tuple[Path, ...], state: _JobState) -> tuple[list[Path], list[str]]:
+    def _make_gifs(
+        self,
+        files: tuple[Path, ...],
+        state: _JobState,
+        clip: tuple[float, float] | None = None,
+    ) -> tuple[list[Path], list[str]]:
         """Create GIFs for downloaded videos that are short enough.
 
         GIF problems never fail the download itself; they are reported as notes.
@@ -292,6 +297,7 @@ class DownloadEngine:
                         video,
                         ffmpeg=deps.ffmpeg.path,
                         ffprobe=deps.ffprobe.path,
+                        clip=clip,
                         cancel_event=state.cancel_event,
                     )
                 )
