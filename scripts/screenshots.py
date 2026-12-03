@@ -100,12 +100,14 @@ def main() -> None:
         extractor="Example",
         webpage_url=win.home.url_edit.text(),
         uploader="Example Channel",
-        duration=8.0,
+        duration=1394.0,
         thumbnail=server.url("thumb.jpg"),
         heights=(2160, 1440, 1080, 720, 480, 360),
         subtitle_languages=("en", "es", "fr"),
     )
     win.home._set_media(info)
+    win.home.gif_check.setChecked(True)  # show the GIF clip picker
+    win.home.set_gif_clip(192, 200)
     win.home._update_controls()
     wait(1500)
     shots = [

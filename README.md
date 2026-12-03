@@ -10,6 +10,13 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/alisyed-03/Ryuk/releases/latest"><img src="https://img.shields.io/github/v/release/alisyed-03/Ryuk?label=download" alt="Latest release"></a>
+  <a href="https://github.com/alisyed-03/Ryuk/actions/workflows/ci.yml"><img src="https://github.com/alisyed-03/Ryuk/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-blue" alt="Windows, macOS and Linux">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/alisyed-03/Ryuk" alt="MIT licence"></a>
+</p>
+
+<p align="center">
   <img src="docs/images/home-dark.png" width="820" alt="Ryuk home screen in dark mode">
 </p>
 
@@ -19,13 +26,15 @@
 - Paste (or drag in) a link. Ryuk detects the site and shows the title, channel, length, thumbnail and available resolutions.
 - Video as **MP4, MKV or WebM** from 360p up to **4K**, or the best available.
 - Audio as **MP3, M4A, Opus, WAV or FLAC**, or the original stream without re-encoding.
-- **GIF maker:** turn a video, or up to 10 seconds of a longer one, into a high-quality GIF on your computer with FFmpeg.
+- **GIF maker:** turn a short video into a high-quality GIF on your computer with FFmpeg. For longer videos, pick the
+  start and end time of the part you want (up to 10 seconds).
 - **Playlists and channels:** pick exactly which items to download; files are numbered in their own folder.
 - **Subtitles:** pick a language and embed it in the video or save it alongside.
 - Embedded metadata and optional cover art.
 
 **Queue and history**
-- Download several items at once (1–10 at a time) with live speed, size and time left.
+- Download several items at once (1–10 at a time) with live speed, size and time left. Ryuk switches to the
+  Downloads page as soon as you start one.
 - Cancel, retry and **resume** interrupted downloads from the partial file.
 - Searchable history: open the file, show it in its folder, copy the link or download again.
 
@@ -37,7 +46,8 @@
 
 **Stays working**
 - **Update yt-dlp from inside the app**, so you get fixes for sites that changed without reinstalling Ryuk.
-- Finds FFmpeg and Deno automatically and can install them for you, checking each download's SHA-256.
+- Finds FFmpeg and Deno automatically and can install them for you, checking each download's SHA-256. If FFmpeg is
+  blocked from running (for example by antivirus), Ryuk falls back to another copy or tells you why.
 - Optional speed limit, proxy and "use sign-in from my browser" for media you can already watch.
 
 | Downloads | History | Light mode |
@@ -46,8 +56,8 @@
 
 ## Install
 
-Download the file for your system from the [Releases page](https://github.com/alisyed-03/Ryuk/releases). Every
-package includes FFmpeg and Deno, so there is nothing else to install.
+Download the file for your system from the [latest release](https://github.com/alisyed-03/Ryuk/releases/latest).
+Every package includes FFmpeg and Deno, so there is nothing else to install.
 
 | System | Download | Notes |
 |--------|----------|-------|
@@ -83,7 +93,8 @@ package includes FFmpeg and Deno, so there is nothing else to install.
 
 1. Copy a link and press **Paste** (or **Ctrl+Shift+V**), or type it and press **Enter**.
 2. Choose **Video** or **Audio**, a format, a quality and where to save.
-3. Press **Download** (**Ctrl+Enter**). Watch progress on the **Downloads** page.
+3. To make a GIF too, tick **Also create a GIF**. For a video longer than 10 seconds, set **GIF from … to …**.
+4. Press **Download** (**Ctrl+Enter**). Ryuk opens the **Downloads** page so you can follow progress.
 
 See the [user guide](docs/USER_GUIDE.md) for playlists, GIFs, subtitles, updating yt-dlp and troubleshooting.
 
@@ -135,9 +146,16 @@ Each platform builds its own packages; there is no cross-compiling. Smoke-test a
 python scripts/smoke_test.py dist/Ryuk/Ryuk --bundled-root dist/Ryuk
 ```
 
-Pushing a `v*` tag runs the [release workflow](.github/workflows/release.yml). It builds all six targets: Windows
-x64/ARM64, macOS Apple Silicon/Intel and Linux x64/ARM64. It smoke-tests each app folder and each installed package
-(installer, DMG, deb, AppImage), then attaches everything to a draft GitHub Release with `SHA256SUMS.txt`.
+### Releasing
+
+1. Bump `__version__` in `src/ryuk/__init__.py` and add a section to [CHANGELOG.md](CHANGELOG.md), then merge to `main`.
+2. On GitHub, draft a new release with a tag matching the version (e.g. `v1.0.2`) targeting `main`, and publish it.
+
+The tag starts the [release workflow](.github/workflows/release.yml). It builds all six targets: Windows x64/ARM64,
+macOS Apple Silicon/Intel and Linux x64/ARM64. It smoke-tests each app folder and each installed package
+(installer, DMG, deb, AppImage) with a real download, then attaches every file and `SHA256SUMS.txt` to the release,
+usually within 20 minutes. If no release exists for the tag, it creates a draft. The workflow can also be run by
+hand from the Actions tab to test packaging without publishing.
 
 ## Tests
 
@@ -145,7 +163,7 @@ x64/ARM64, macOS Apple Silicon/Intel and Linux x64/ARM64. It smoke-tests each ap
 pytest
 ```
 
-Around 220 unit, integration and GUI tests. The integration and GUI tests generate media with FFmpeg and serve it from
+Around 240 unit, integration and GUI tests. The integration and GUI tests generate media with FFmpeg and serve it from
 a local HTTP server, so the whole pipeline runs without internet access: extraction → download → merge/convert → GIF,
 plus the queue, history and update installer. CI runs them on Windows (x64 and ARM64), macOS, and Linux (x64 and
 ARM64). It also downloads the real FFmpeg and Deno builds on every platform Ryuk ships for.
