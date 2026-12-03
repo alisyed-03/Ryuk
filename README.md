@@ -64,8 +64,13 @@ package includes FFmpeg and Deno, so there is nothing else to install.
 **First launch of an unsigned app.** The builds aren't code-signed yet:
 
 - **Windows:** SmartScreen may warn. Choose **More info → Run anyway**.
-- **macOS:** right-click Ryuk in Applications and choose **Open**, then **Open** again, or allow it under
-  **System Settings → Privacy & Security**.
+- **macOS:** open Ryuk once. When macOS says it can't verify the developer, click **Done**, then go to
+  **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to Ryuk, and confirm. On
+  macOS 14 you can instead right-click Ryuk in Applications and choose **Open**. If macOS still refuses, run
+  `xattr -dr com.apple.quarantine /Applications/Ryuk.app` in Terminal.
+- **Linux:** install the `.deb` (`sudo apt install ./ryuk_*.deb`), or make the AppImage executable
+  (`chmod +x Ryuk-*.AppImage`) and run it. If the AppImage complains about FUSE, run it with
+  `--appimage-extract-and-run` (or install the `fuse` package).
 
 **Requirements:**
 
